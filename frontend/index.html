@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1412">
+<title>Cafe Life — قهوة الألعاب</title>
+<!-- Google Identity Services (الدخول بـ Google) — المكتبة الرسمية الوحيدة الخارجية -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<!-- Three.js محلي (vendor) — 3D بدون CDN -->
+<script src="vendor/three.min.js"></script>
+<style>
+:root{
+  --bg:#1b1412; --panel:#241b15; --panel2:#2c2019; --line:#46362b;
+  --ink:#f3efe9; --mute:#b9a893; --gold:#ffca58; --accent:#0f8a6c;
+  --danger:#e74c3c; --ok:#27ae60;
+  font-size:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;padding:0;overflow:hidden;position:fixed;inset:0;
+  background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit}
+:focus-visible{outline:2px solid var(--gold)}
+
+/* ============ شاشات عامة ============ */
+.screen{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px calc(16px + env(safe-area-inset-right)) 24px calc(16px + env(safe-area-inset-left));background:radial-gradient(120% 90% at 50% 0%,#2c2019 0%,#1b1412 70%)}
+.logo{font-size:56px;line-height:1}
+.brand{font-size:34px;font-weight:800;letter-spacing:1px;color:var(--gold)}
+.sub{color:var(--mute);font-size:15px;text-align:center;margin:0}
+.bootStatus{color:var(--mute);min-height:24px;font-size:15px;direction:rtl}
+.loginStatus{min-height:24px;font-size:14px;color:var(--mute)}
+.loginStatus.bad{color:#ff9b8a}
+
+/* ============ أزرار ============ */
+.btn{
+  background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:10px 16px;min-height:46px;min-width:46px;
+  font-weight:600;font-size:15px;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.small{padding:6px 10px;min-height:38px;font-size:13px}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pressed{filter:brightness(1.2)}
+@media (hover:hover){.btn:hover{filter:brightness(1.15)}}
+.miniBtn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;min-height:32px}
+.miniBtn.danger{border-color:var(--danger);color:#ff9b8a}
+.emptyNote{color:var(--mute);font-size:13.5px;padding:10px;text-align:center;direction:rtl}
+.emptyNote.red{color:#ff9b8a}
+.smallNote{color:var(--mute);font-size:12.5px}
+.smallNote.red{color:#ff9b8a}
+.wide{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px 12px;min-height:44px}
+.fieldLab{font-size:12.5px;color:var(--mute);margin:8px 0 4px}
+.numInput{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:8px 10px;min-height:42px;width:120px}
+.numInput.wide{width:100%}
+.wideSelect{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px;min-height:46px}
+
+/* ============ اللعبة ============ */
+#gameRoot{position:fixed;inset:0}
+#cafeCanvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+/* شريط أعلى */
+#hudTop{
+  position:fixed;top:0;right:0;left:0;z-index:12;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));
+  background:linear-gradient(#150f0dcc,#150f0d00);
+  pointer-events:none;
+}
+#hudTop>*{pointer-events:auto}
+.hudBrand{display:flex;align-items:center;gap:6px;font-weight:800;color:var(--gold);font-size:17px}
+.hudChip{display:flex;align-items:center;gap:6px;background:#00000066;border:1px solid #ffffff22;border-radius:999px;padding:6px 12px;font-size:13.5px;backdrop-filter:blur(4px)}
+#connWrap{cursor:pointer}
+.connDot{width:10px;height:10px;border-radius:50%;background:#888;display:inline-block}
+.connDot.ok{background:var(--ok)} .connDot.warn{background:var(--gold)} .connDot.bad{background:var(--danger)}
+#hudColorChip{width:12px;height:12px;border-radius:50%;display:inline-block;background:#e74c3c;border:1px solid #fff5}
+#walletBalance{font-weight:800;color:var(--gold)}
+.spacer{flex:1}
+
+/* شات */
+#chatWrap{
+  position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom));
+  z-index:11;width:min(78vw,260px);display:flex;flex-direction:column;gap:6px;
+}
+#chatLog{
+  max-height:26vh;overflow-y:auto;background:#150f0db8;border-radius:12px;padding:8px 10px;
+  display:flex;flex-direction:column;gap:2px;backdrop-filter:blur(4px);
+}
+.chatline{font-size:13px;word-break:break-word}
+.cname{font-weight:700}
+#chatForm{display:flex;gap:6px}
+#chatInput{flex:1;background:#150f0dcc;border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:9px 12px;min-height:42px;font-size:14px}
+#chatSend{min-height:42px}
+
+/* جلوس + ألعاب */
+#sitRow{
+  position:fixed;right:0;left:0;bottom:calc(10px + env(safe-area-inset-bottom));z-index:11;
+  display:flex;justify-content:center;gap:8px;flex-wrap:wrap;
+  padding:0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+}
+#btnSit{box-shadow:0 4px 18px #0009}
+#seatActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* جويستك */
+#joyZone{
+  position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(88px + env(safe-area-inset-bottom));
+  width:120px;height:120px;border-radius:50%;background:#ffffff12;border:2px solid #ffffff30;z-index:12;touch-action:none;
+}
+#joyKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;background:var(--gold);border-radius:50%;box-shadow:0 2px 10px #0008}
+
+/* ============ بانلات الألعاب ============ */
+.panel{position:fixed;inset:0;z-index:20;background:#170f0af2;backdrop-filter:blur(5px);display:flex;flex-direction:column}
+.panelHead{
+  display:flex;align-items:center;gap:10px;
+  padding:calc(8px + env(safe-area-inset-top)) 12px 8px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line);
+}
+.panelTitle{font-weight:800;font-size:18px;color:var(--gold);flex:1}
+.panelBody{flex:1;overflow-y:auto;padding:10px 12px calc(16px + env(safe-area-inset-bottom)) 12px}
+
+/* شطرنج */
+.gameGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:880px){.gameGrid{grid-template-columns:minmax(0,64%) minmax(260px,1fr)}}
+.clockRow{display:flex;gap:8px;justify-content:center;margin-bottom:8px}
+.clockBox{display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px}
+.clockBox.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.ctime{font-variant-numeric:tabular-nums;font-weight:800;font-size:16px}
+.chessBoard{
+  display:grid;grid-template-columns:repeat(8,1fr);
+  width:min(94vw,62vh,560px);aspect-ratio:1;margin:0 auto;
+  border:3px solid #3a2a1e;border-radius:8px;overflow:hidden;
+  direction:ltr;position:relative;
+}
+.sq{aspect-ratio:1;display:grid;place-items:center;position:relative;cursor:pointer}
+.sqLight{background:#ecdcc0}
+.sqDark{background:#a97b50}
+.sq .pc{font-size:min(11vw,42px);line-height:1;user-select:none}
+.sq .pc.w{color:#fff;text-shadow:0 0 2px #000,1px 1px 1px #333}
+.sq .pc.b{color:#111;text-shadow:0 0 1px #fff5}
+.sq.last::after{content:'';position:absolute;inset:0;background:#ffca5833}
+.sq.sel::after{content:'';position:absolute;inset:0;background:#27ae6033;box-shadow:inset 0 0 0 3px var(--ok)}
+.sq.mv::before{content:'';position:absolute;left:50%;top:50%;width:26%;height:26%;transform:translate(-50%,-50%);border-radius:50%;background:#1114}
+.sq.can .pc{filter:drop-shadow(0 0 6px var(--gold))}
+.gameInfo{display:flex;flex-direction:column;gap:8px}
+.rowline{display:flex;gap:10px;flex-wrap:wrap;font-size:14px;align-items:center}
+.youBadge{background:#00000055;border-radius:8px;padding:3px 8px;font-size:12.5px;color:var(--gold)}
+.statusLine{font-size:15px;font-weight:600}
+.wagerLine{font-size:14px;color:var(--gold);font-weight:700}
+.winNote{font-size:16px;color:var(--gold);font-weight:800}
+.wagerBox{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.wagerTitle{font-weight:700;font-size:14px}
+.btnRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* كروت (شكبة/رامي) */
+.cardsArea{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:80px;padding:8px;background:#00000030;border-radius:12px}
+.cardsRow{display:flex;gap:7px;overflow-x:auto;padding:8px 4px;min-height:88px;align-items:center}
+.cardsRowWrap{background:#00000030;border-radius:12px;margin-top:8px}
+.card{
+  min-width:52px;max-width:60px;height:74px;background:#fdfaf2;color:#212121;border-radius:8px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;flex:0 0 auto;
+  border:1px solid #0002;box-shadow:0 2px 6px #0004;user-select:none;cursor:pointer;
+}
+.card .cardNum{font-size:16px;font-weight:800;line-height:1}
+.card .cardSym{font-size:17px;line-height:1.1}
+.card.sd{color:#b8860b}.card.sh{color:#c0392b}.card.sc{color:#222}.card.ss{color:#222}
+.card.joker{background:#333;color:#fff}
+.card.sel{outline:3px solid var(--gold);transform:translateY(-4px)}
+.card.taken{outline:2px solid #7fa8ff}
+.card.played{outline:2px solid var(--gold)}
+.card.tookCard{outline:2px dashed #27ae60}
+.card.emptyCard{background:#2224;color:#888;border-style:dashed;cursor:default}
+.cardTag{position:absolute;bottom:-10px;font-size:9.5px;background:#000c;border-radius:6px;padding:1px 5px;color:#fff}
+.optsArea{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--panel2);border-radius:12px;margin-top:10px;border:1px solid var(--line)}
+.optsHead{font-weight:700;font-size:13.5px}
+.optBtn{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px;font-size:14px;text-align:center;direction:ltr}
+.optBtn.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+
+/* رامي */
+.seatsRow{display:flex;gap:8px;overflow-x:auto;padding:6px 2px;min-height:70px}
+.seat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:140px;flex:0 0 auto}
+.seat.mine{border-color:var(--gold)}
+.seat.turn{box-shadow:0 0 0 2px var(--accent)}
+.seat.dead{opacity:.5}
+.seatTop{display:flex;justify-content:space-between;gap:6px;font-size:13px;font-weight:700}
+.seatScore{color:var(--gold)}
+.seatBadges{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.badge{font-size:10.5px;background:#00000066;border-radius:8px;padding:2px 7px;color:var(--mute)}
+.badge.ok{color:#7be3a0}.badge.warn{color:var(--gold)}.badge.dead{color:#ff9b8a}
+.rumCenter{display:flex;gap:14px;justify-content:center;align-items:center;margin:10px 0}
+.stockBox{display:flex;flex-direction:column;align-items:center;gap:4px;background:#00000040;border-radius:12px;padding:8px 14px}
+.stockTop{font-size:12px;color:var(--mute)}
+.stockCount{font-size:20px;font-weight:800;color:var(--gold)}
+.minBox{font-size:12px;color:var(--mute)}
+.meldsArea{display:flex;flex-direction:column;gap:8px}
+.meld{background:#00000035;border:1px solid var(--line);border-radius:12px;padding:8px}
+.meld.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.meldHead{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mute);margin-bottom:6px}
+.groupChip{background:#00000040;border-radius:10px;padding:6px;margin-top:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.wdSection{margin-top:14px}
+
+/* تابات */
+.tabRow{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tabBtn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px;font-size:13.5px}
+.tabBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabArea{display:flex;flex-direction:column;gap:10px}
+.histLine{display:flex;flex-direction:column;gap:2px;background:#00000030;border-radius:10px;padding:8px 10px;font-size:13.5px}
+.histStatus{color:var(--gold);font-weight:700;font-size:13px}
+.pkgGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pkgCard{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center}
+.pkgTokens{font-size:19px;font-weight:800;color:var(--gold)}
+.pkgBonus{font-size:12px;color:#7be3a0}
+.pkgLabel{font-size:12.5px;color:var(--mute)}
+.pkgPrice{font-size:15px;font-weight:700}
+.pkgCard .btn{width:100%}
+.wdForm{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.wdFields{display:flex;flex-direction:column;gap:4px}
+
+/* ============ مودالات ============ */
+.modal{position:fixed;inset:0;z-index:50;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet{width:min(96vw,540px);max-height:86dvh;background:var(--panel);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.sheetHead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sheetHead h2{margin:0;font-size:16.5px;flex:1;color:var(--gold)}
+.xBtn{background:none;border:none;color:var(--ink);font-size:24px;line-height:1;padding:4px 10px;min-width:40px;min-height:40px}
+.sheetBody{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(120px + env(safe-area-inset-bottom));z-index:90;
+  background:#000d;border:1px solid var(--gold);color:var(--ink);
+  border-radius:12px;padding:10px 16px;font-size:14px;max-width:88vw;text-align:center;
+  animation:toastIn .25s ease;
+}
+.toast.bad{border-color:var(--danger)}
+.toast.out{opacity:0;transition:opacity .8s}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* مودال الرهان */
+#wmTitle{font-size:16px;font-weight:800;color:var(--gold);margin:0}
+.wmCountdown{background:#00000055;border-radius:10px;padding:8px;text-align:center;font-size:14px;font-weight:700;color:var(--gold)}
+#wmCounterRow{display:flex;gap:8px;margin-top:6px}
+#wmCounterRow input{flex:1}
+.promoRow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.promoBtn{background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:12px;width:76px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.promoSym{font-size:34px;line-height:1}
+.colorDot{width:40px;height:40px;border-radius:50%;border:3px solid #0000;min-height:40px}
+.colorDot.on{border-color:#fff;box-shadow:0 0 0 2px var(--gold)}
+.rowsTable{display:flex;flex-direction:column;gap:4px}
+.rowsRow{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:6px;padding:6px 8px;border-radius:8px;background:#00000035;font-size:13.5px;text-align:center}
+.rowsRow.head{background:var(--panel2);font-weight:800}
+</style>
+</head>
+<body>
+
+<!-- شاشة الانتظار -->
+<div class="screen" id="bootScreen">
+  <div class="logo">☕</div>
+  <div class="brand">Cafe Life</div>
+  <p class="sub">قهوة الألعاب التونسية — شطرنج، شكبة ورامي</p>
+  <div class="bootStatus" id="bootStatus">جارٍ التحميل...</div>
+  <button class="btn" id="bootRetry" hidden>عاود</button>
+</div>
+
+<!-- شاشة الدخول -->
+<div class="screen" id="loginScreen" hidden>
+  <div class="logo">☕</div>
+  <div class="brand">Cafe Life</div>
+  <p class="sub">دخول بحساب Google باش تلعب الشطرنج، الشكبة والرامي مع صحابك</p>
+  <div id="gBtnWrap"></div>
+  <div class="loginStatus" id="loginStatus"></div>
+</div>
+
+<!-- اللعبة -->
+<div id="gameRoot" hidden>
+  <canvas id="cafeCanvas"></canvas>
+
+  <header id="hudTop">
+    <div class="hudBrand"><span>☕</span><span id="hudName">لاعب</span></div>
+    <span id="hudColorChip"></span>
+    <div class="hudChip" id="connWrap" title="اضغط باش تعاود الاتصال إذا انقطع">
+      <span class="connDot warn" id="connDot"></span><span id="connText">نتوصلو...</span>
+    </div>
+    <div class="hudChip" id="playerCount">👥 1</div>
+    <div class="hudChip">💰 <span id="walletBalance">0</span></div>
+    <span class="spacer"></span>
+    <button class="btn small" id="btnShop">🛒 متجر</button>
+    <button class="btn small" id="btnWithdraw">💸 سحب</button>
+    <button class="btn small" id="btnAccount">👤</button>
+    <button class="btn small danger" id="btnLogout">خروج</button>
+  </header>
+
+  <div id="chatWrap">
+    <div id="chatLog"></div>
+    <form id="chatForm" autocomplete="off">
+      <input id="chatInput" placeholder="كتب هنا..." maxlength="80" autocomplete="off">
+      <button class="btn small primary" id="chatSend" type="submit">بعث</button>
+    </form>
+  </div>
+
+  <div id="sitRow">
+    <button class="btn primary" id="btnSit" hidden>اجلس 💺</button>
+    <button class="btn" id="btnStand" hidden>قوم 🚶</button>
+    <div id="seatActions" hidden>
+      <button class="btn" id="btnChess" hidden>♟️ شطرنج</button>
+      <button class="btn" id="btnShk" hidden>🃏 شكبة</button>
+      <button class="btn" id="btnRum" hidden>🎴 رامي</button>
+      <button class="btn" id="btnMic" hidden>🎤 فوّت المايك</button>
+    </div>
+  </div>
+
+  <div id="joyZone" hidden><div id="joyKnob"></div></div>
+
+  <!-- ====== شطرنج ====== -->
+  <section class="panel" id="chessPanel" hidden>
+    <div class="panelHead">
+      <div class="panelTitle">♟️ شطرنج</div>
+      <button class="btn small" id="chessX">خروج</button>
+    </div>
+    <div class="panelBody">
+      <div class="gameGrid">
+        <div>
+          <div class="clockRow">
+            <div class="clockBox" id="chessClockBBox"><span>⚫ أسود</span><span class="ctime" id="chessClockB">10:00</span></div>
+            <div class="clockBox" id="chessClockWBox"><span>⚪ أبيض</span><span class="ctime" id="chessClockW">10:00</span></div>
+          </div>
+          <div class="chessBoard" id="chessBoard"></div>
+        </div>
+        <div class="gameInfo">
+          <div id="chessTopInfo"></div>
+          <div id="chessSide"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== شكبة ====== -->
+  <section class="panel" id="shkPanel" hidden>
+    <div class="panelHead">
+      <div class="panelTitle">🃏 شكبة</div>
+      <button class="btn small" id="shkX">خروج</button>
+    </div>
+    <div class="panelBody">
+      <div id="shkInfoArea"></div>
+      <div class="cardsArea" id="shkTableArea"></div>
+      <div class="cardsRowWrap"><div class="cardsRow" id="shkHandArea"></div></div>
+      <div class="optsArea" id="shkOptsArea"></div>
+      <div id="shkSide"></div>
+    </div>
+  </section>
+
+  <!-- ====== رامي ====== -->
+  <section class="panel" id="rumPanel" hidden>
+    <div class="panelHead">
+      <div class="panelTitle">🎴 رامي تونسي</div>
+      <button class="btn small" id="rumX">خروج</button>
+    </div>
+    <div class="panelBody">
+      <div class="seatsRow" id="rumSeatsArea"></div>
+      <div class="rumCenter" id="rumCenterArea"></div>
+      <div id="rumInfoArea"></div>
+      <div class="meldsArea" id="rumMeldsArea"></div>
+      <div id="rumGroupsArea"></div>
+      <div id="rumActions"></div>
+      <div class="cardsRowWrap"><div class="cardsRow" id="rumHandArea"></div></div>
+    </div>
+  </section>
+</div>
+
+<!-- ====== مودالات ====== -->
+
+<div class="modal" id="wagerModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2 id="wmTitle">عرض رهان</h2>
+      <button class="xBtn" data-close="wagerModal">×</button>
+    </div>
+    <div class="sheetBody">
+      <div class="smallNote" id="wmNote"></div>
+      <div class="wmCountdown" id="wmTimer">...</div>
+      <div class="btnRow">
+        <button class="btn primary" id="wmAccept">قبول ✅</button>
+        <button class="btn danger" id="wmReject">رفض ❌</button>
+        <button class="btn" id="wmCounter">عرض مضاد 💰</button>
+      </div>
+      <div id="wmCounterRow" hidden>
+        <input class="numInput" id="wmAmount" type="number" min="300" max="100000" step="1" dir="ltr">
+        <button class="btn primary" id="wmCounterGo">ابعت</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="shopModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2>المتجر والرصيد</h2>
+      <button class="xBtn" data-close="shopModal">×</button>
+    </div>
+    <div class="sheetBody" id="shopBody"></div>
+  </div>
+</div>
+
+<div class="modal" id="withdrawModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2>سحب الأرباح</h2>
+      <button class="xBtn" data-close="withdrawModal">×</button>
+    </div>
+    <div class="sheetBody" id="wdBody"></div>
+  </div>
+</div>
+
+<div class="modal" id="accountModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2>حسابك</h2>
+      <button class="xBtn" data-close="accountModal">×</button>
+    </div>
+    <div class="sheetBody">
+      <div class="fieldLab">الاسم</div>
+      <input class="wide" id="accName" maxlength="14">
+      <div class="fieldLab">اللون</div>
+      <div class="btnRow" id="accColors"></div>
+      <div class="smallNote" id="accStatus"></div>
+      <button class="btn primary wide" id="accSave">نسخّل</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="promoModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2>ترقية البيدق</h2>
+      <button class="xBtn" data-close="promoModal">×</button>
+    </div>
+    <div class="sheetBody">
+      <div class="promoRow" id="promoBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="rowsModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2 id="rowsTitle">النتيجة</h2>
+      <button class="xBtn" id="rowsClose">×</button>
+    </div>
+    <div class="sheetBody" id="rowsBody"></div>
+  </div>
+</div>
+
+<div class="modal" id="buyModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <h2>قرار الشراء</h2>
+      <button class="xBtn" data-close="buyModal">×</button>
+    </div>
+    <div class="sheetBody" id="buyBody"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#1b1412;color:#f3efe9;z-index:999">لعبة Cafe Life تحتاج جافاسكريبت</div></noscript>
+
+<script src="util.js"></script>
+<script src="auth-client.js"></script>
+<script src="net-client.js"></script>
+<script src="cafe-scene.js"></script>
+<script src="voice-client.js"></script>
+<script src="game-chess.js"></script>
+<script src="game-shkobba.js"></script>
+<script src="game-rummy.js"></script>
+<script src="shop.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
