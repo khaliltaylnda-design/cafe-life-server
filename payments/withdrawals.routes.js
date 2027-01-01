@@ -45,6 +45,9 @@ module.exports = function registerWithdrawalRoutes(app, options = {}) {
       if (error?.allowed) body.allowed = error.allowed;
       if (error?.field) body.field = error.field;
       if (error?.reason) body.reason = error.reason;
+      // ✅ FIX: expose wallet context (insufficient balance feedback)
+      if (error?.required != null) body.required = error.required;
+      if (error?.available != null) body.available = error.available;
 
       res.status(status).json(body);
     }
@@ -63,6 +66,32 @@ module.exports = function registerWithdrawalRoutes(app, options = {}) {
     return user;
   }
 
+  // ---- Payload builder ----
+  // Supports both the new shape { method, amount, details } and the legacy
+  // shapes { method, amount, account } / { method, amount, destination }.
+  // ✅ FIX: previously the legacy `account` was wrapped inside a truthy
+  // `details` object, so requestWithdrawal() always validated `details` first
+  // and threw missing_field before ever reading `account`.
+  function buildPayload(body) {
+    const hasDetails = body.details != null &&
+      typeof body.details === 'object' && !Array.isArray(body.details);
+
+    if (hasDetails) {
+      return {
+        method: body.method,
+        amount: body.amount,
+        details: { ...body.details, note: body.details.note ?? body.note },
+      };
+    }
+
+    const legacyAccount = body.destination != null ? body.destination : body.account;
+    if (legacyAccount != null) {
+      return { method: body.method, amount: body.amount, account: legacyAccount };
+    }
+
+    return { method: body.method, amount: body.amount, details: { note: body.note } };
+  }
+
   // ============================================================
   // PLAYER ENDPOINTS
   // ============================================================
@@ -72,26 +101,7 @@ module.exports = function registerWithdrawalRoutes(app, options = {}) {
   // Legacy: { method, amount, account } still supported via body.account
   app.post('/withdrawals/create', wrap(async (req, res) => {
     const user = await requireUser(req);
-    const body = req.body || {};
-
-    // Support new payload (details) and legacy payload (account)
-    const payload = {
-      method: body.method,
-      amount: body.amount,
-      details: body.details && typeof body.details === 'object'
-        ? { ...body.details, note: body.details.note ?? body.note }
-        : (body.account
-            ? { note: body.note }   // legacy: pass account separately below
-            : { note: body.note }),
-    };
-
-    // Legacy fallback: if only `account` is provided (old client), wrap it
-    if (!payload.details || Object.keys(payload.details).length === 0 ||
-        (payload.details.note == null && body.account)) {
-      payload.account = body.account;
-    }
-
-    const row = await withdrawals.requestWithdrawal(user.id, payload);
+    const row = await withdrawals.requestWithdrawal(user.id, buildPayload(req.body || {}));
 
     // Respond with fields the new client expects
     res.status(201).json({
@@ -109,28 +119,7 @@ module.exports = function registerWithdrawalRoutes(app, options = {}) {
   // Legacy alias — keep old clients working
   app.post('/withdrawals/request', wrap(async (req, res) => {
     const user = await requireUser(req);
-    const body = req.body || {};
-
-    // Two shapes supported:
-    //   A) { method, amount, details }
-    //   B) { method, amount, destination }  ← very old
-    let payload;
-    if (body.details && typeof body.details === 'object') {
-      payload = {
-        method: body.method,
-        amount: body.amount,
-        details: { ...body.details, note: body.details.note ?? body.note },
-      };
-    } else {
-      payload = {
-        method: body.method,
-        amount: body.amount,
-        account: body.destination || body.account,
-        details: { note: body.note },
-      };
-    }
-
-    const row = await withdrawals.requestWithdrawal(user.id, payload);
+    const row = await withdrawals.requestWithdrawal(user.id, buildPayload(req.body || {}));
 
     res.status(201).json({
       ok: true,
