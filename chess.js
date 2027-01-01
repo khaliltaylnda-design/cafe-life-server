@@ -40,6 +40,7 @@ module.exports = function createChessGame({
   const E = Object.freeze({
     INVALID_ROOM: 'invalid_room',
     INVALID_AMOUNT: 'invalid_amount',
+    INVALID_MOVE: 'invalid_move',
     INVALID_WAGER_ID: 'invalid_wager_id',
     NOT_SEATED: 'not_seated',
     NOT_WAIT: 'game_already_started',
@@ -687,7 +688,7 @@ module.exports = function createChessGame({
 
     if (!m || typeof m.from !== 'string' || typeof m.to !== 'string') return;
     if (!/^[a-h][1-8]$/.test(m.from) || !/^[a-h][1-8]$/.test(m.to)) {
-      return fail(id, E.INVALID_AMOUNT, 'Invalid move format');
+      return fail(id, E.INVALID_MOVE, 'Invalid move format');
     }
 
     const now = Date.now();
