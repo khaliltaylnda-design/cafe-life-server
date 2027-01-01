@@ -9,6 +9,10 @@
 //   - safeRefund / safePayout guard against zero/negative amounts.
 //   - refundRefId / payoutRefId include attempt suffix → no silent no-op on retry.
 //   - Better error logging for bad_tokens debugging.
+// Fixes in v3.2:
+//   - MAX_PENDING_PER_USER cap in createWager (anti-grief for the HTTP
+//     surface): one player can no longer create pending wagers in many
+//     rooms at once to lock them.
 // ============================================================================
 
 const crypto = require('crypto');
@@ -23,6 +27,14 @@ const ACTIVE_EXPIRY_HOURS = 24;
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RETRY_BATCH_SIZE = 50;
+
+// ✅ FIX: anti-grief — max concurrent PENDING offers owned by one player.
+// The games themselves allow one offer per room; without this cap a single
+// player could create pending wagers in many rooms via the HTTP surface and
+// lock them all (each pending wager blocks its room via the
+// wagers_one_live_per_room unique index, up to the 10-minute stale cleanup).
+// 3 covers the legit case of a player seated in chess + shkobba + rummy rooms.
+const MAX_PENDING_PER_USER = 3;
 
 const KIND = {
   hold: 'wager_hold',
@@ -206,6 +218,11 @@ const SQL = {
   countByPlayer: `
     SELECT COUNT(*)::int AS n FROM wagers
     WHERE player_a_id = $1 OR player_b_id = $1`,
+
+  // ✅ FIX: how many pending offers this player already owns (anti-grief cap)
+  countPendingByOwner: `
+    SELECT COUNT(*)::int AS n FROM wagers
+    WHERE status = 'pending' AND player_a_id = $1`,
 
   insertRefundRetry: `
     INSERT INTO wager_refund_retries
@@ -489,6 +506,13 @@ module.exports = function createWager({ pool, wallet, log = console } = {}) {
         existingWagerId: existing.rows[0].id,
         existingStatus: existing.rows[0].status,
       });
+    }
+
+    // ✅ FIX (v3.2): anti-grief — cap the number of concurrent pending
+    // offers this player owns. Checked BEFORE any money moves.
+    const minePending = await pool.query(SQL.countPendingByOwner, [String(userId)]);
+    if ((minePending.rows[0]?.n || 0) >= MAX_PENDING_PER_USER) {
+      throw err('too_many_pending_wagers', 429, { max: MAX_PENDING_PER_USER });
     }
 
     const id = makeWagerId();
@@ -849,6 +873,7 @@ module.exports = function createWager({ pool, wallet, log = console } = {}) {
 
     MIN_WAGER,
     MAX_WAGER,
+    MAX_PENDING_PER_USER,
 
     _t: { SQL, KIND, refundRefId, payoutRefId, makeWagerId, toNumber },
   };
