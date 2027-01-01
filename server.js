@@ -594,8 +594,8 @@ function handleMessage(ws, data) {
       const z = Number(data.z);
       const ry = Number(data.ry);
 
-      player.x = Number.isFinite(x) ? Math.max(-14, Math.min(14, x)) : 0;
-      player.z = Number.isFinite(z) ? Math.max(-6, Math.min(9, z)) : 0;
+      player.x = Number.isFinite(x) ? Math.max(-26.5, Math.min(26.5, x)) : 0;   // Cafe v2.0 — 4x bigger
+      player.z = Number.isFinite(z) ? Math.max(-10.3, Math.min(16.3, z)) : 0;
       player.ry = Number.isFinite(ry) ? ((ry % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) : 0;
       player.s = (data.s === true || data.s === 1) ? 1 : 0;
 

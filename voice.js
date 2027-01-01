@@ -22,9 +22,15 @@ module.exports = function createVoice({ send, sockets, players }) {
   /* ==================================================================
      Cafe layout (must match index.html: TB and CH)
   ================================================================== */
-  const TABLES = [[-4, -1], [3, -1], [-4, 4], [3, 4]];
+  const TABLES = [
+    [-20, 13], [-12, 13], [-4, 13], [4, 13], [12, 13], [20, 13],
+    [22, -6], [22, 0], [22, 6],
+    [-22, -6], [-22, 0], [-22, 6],
+    [-14, 4.5], [-8, 4.5], [8, 4.5], [14, 4.5], [-8, -3], [8, -3]
+  ];  // Cafe v2.0 — big layout (18 tables, same as frontend/cafe-scene.js)
   const OFFS = [[0, 1.7], [0, -1.7], [1.7, 0], [-1.7, 0]];
-  const STOOLS = [-5.2, -2.6, 0, 2.6, 5.2];
+  const STOOL_X = [-23, -20, -17, -14, -11, -8];
+  const STOOL_Z = -8.8;
 
   const CHAIRS = [];
   TABLES.forEach(t => OFFS.forEach(o => CHAIRS.push({
@@ -32,7 +38,7 @@ module.exports = function createVoice({ send, sockets, players }) {
     x: t[0] + o[0],
     z: t[1] + o[1],
   })));
-  STOOLS.forEach(z => CHAIRS.push({ key: '-15,' + z, x: -13.6, z }));
+  STOOL_X.forEach(x => CHAIRS.push({ key: 'bar,' + x, x, z: STOOL_Z }));
 
   const SNAP = 0.8;
 

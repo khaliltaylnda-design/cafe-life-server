@@ -226,7 +226,8 @@ const SQL = {
   schema: [
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT`,                                                       // ✅ USERNAME_LOGIN (column missing on shared table)
     `CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_uq ON users (google_sub) WHERE google_sub IS NOT NULL`,        // ✅ USERNAME_LOGIN
-    `ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(40) NOT NULL DEFAULT 'player'`,                   // ✅ USERNAME_LOGIN (column missing on shared table)
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(40) NOT NULL DEFAULT 'player'`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,                          // ✅ CAFE-V2 (column missing on shared table)                   // ✅ USERNAME_LOGIN (column missing on shared table)
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS is_guest BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(9) NOT NULL DEFAULT '#2e86de'`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS coins BIGINT NOT NULL DEFAULT 0`,
