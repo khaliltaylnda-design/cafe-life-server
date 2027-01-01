@@ -14,6 +14,15 @@ const MAX_GOOGLE_TOKEN_LEN = 4096;
 const MAX_TICKET_LEN = 200;
 const MIN_TICKET_LEN = 32;
 
+// ✅ USERNAME_LOGIN — scrypt constants
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+const USERNAME_RE = /^[a-z0-9._-]{3,40}$/;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
+
 const COLORS = new Set(['#2e86de', '#e74c3c', '#27ae60', '#9b59b6', '#e67e22', '#16a085']);
 
 const err = (code, status = 400) => Object.assign(new Error(code), { code, status });
@@ -39,6 +48,39 @@ function cleanPicture(value) {
   if (typeof value !== 'string' || value.length > 500) return null;
   if (!value.startsWith('https://lh3.googleusercontent.com/')) return null;
   return value;
+}
+
+// ✅ USERNAME_LOGIN — scrypt hashing (no external deps): scrypt$N$r$p$salt$hash
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, SCRYPT_KEYLEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+  return ['scrypt', SCRYPT_N, SCRYPT_R, SCRYPT_P, salt.toString('base64url'), hash.toString('base64url')].join('$');
+}
+
+function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored || '').split('$');
+    if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+    const n = Number(parts[1]);
+    const r = Number(parts[2]);
+    const p = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 2048 || n > 1048576) return false;
+    if (!Number.isInteger(r) || r < 1 || r > 64) return false;
+    if (!Number.isInteger(p) || p < 1 || p > 8) return false;
+    const salt = Buffer.from(parts[4], 'base64url');
+    if (salt.length < 8) return false;
+    const expected = Buffer.from(parts[5], 'base64url');
+    if (expected.length < 32 || expected.length > 256) return false;
+    const actual = crypto.scryptSync(String(password), salt, expected.length, { N: n, r, p });
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+
+// hash مقصودة باش نعادلوا وقت الجواب إذا المستخدم موش موجود (ضد user enumeration)
+let DUMMY_HASH = null;
+function dummyHashCheck(password) {
+  if (!DUMMY_HASH) DUMMY_HASH = hashPassword('timing-equalizer-dummy-9f2a');
+  return verifyPassword(password, DUMMY_HASH);
 }
 
 function parseCookies(header) {
@@ -177,11 +219,14 @@ async function verifyGoogleIdToken(idToken, clientId, getJwks) {
   return payload;
 }
 
-// ✅ ROLE: إضافة role إلى USER_COLUMNS
-const USER_COLUMNS = ['id', 'google_sub', 'display_name', 'color', 'coins', 'is_guest', 'token_version', 'status', 'role'].join(', ');
+// ✅ ROLE: إضافة role إلى USER_COLUMNS — ✅ USERNAME_LOGIN: username + password_hash
+const USER_COLUMNS = ['id', 'google_sub', 'display_name', 'color', 'coins', 'is_guest', 'token_version', 'status', 'role', 'username', 'password_hash'].join(', ');
 
 const SQL = {
   schema: [
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT`,                                                       // ✅ USERNAME_LOGIN (column missing on shared table)
+    `CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_uq ON users (google_sub) WHERE google_sub IS NOT NULL`,        // ✅ USERNAME_LOGIN
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(40) NOT NULL DEFAULT 'player'`,                   // ✅ USERNAME_LOGIN (column missing on shared table)
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS is_guest BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(9) NOT NULL DEFAULT '#2e86de'`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS coins BIGINT NOT NULL DEFAULT 0`,
@@ -190,6 +235,7 @@ const SQL = {
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'player'`, // ✅ ROLE
+    `CREATE UNIQUE INDEX IF NOT EXISTS users_username_uq ON users (username) WHERE username IS NOT NULL`,              // ✅ USERNAME_LOGIN
     `CREATE TABLE IF NOT EXISTS sessions (jti TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ)`,
     `CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`,
     `CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions (expires_at)`,
@@ -198,6 +244,7 @@ const SQL = {
     `CREATE INDEX IF NOT EXISTS ws_tickets_expiry_idx ON ws_tickets (expires_at)`,
     `CREATE INDEX IF NOT EXISTS ws_tickets_jti_idx ON ws_tickets (jti)`
   ],
+  byUsername: `SELECT ${USER_COLUMNS} FROM users WHERE username = $1`,                                                 // ✅ USERNAME_LOGIN
   bySub: `SELECT ${USER_COLUMNS} FROM users WHERE google_sub = $1`,
   byId: `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
   insertGoogle: `INSERT INTO users (google_sub, email, display_name, color, is_guest, avatar_url, last_login, status, role) VALUES ($1, $2, $3, $4, FALSE, $5, NOW(), 'active', 'player') RETURNING ${USER_COLUMNS}`,
@@ -303,12 +350,14 @@ module.exports = function createAuth({ pool, env = process.env, fetchImpl, log =
   async function loadUser(id) { const result = await db(SQL.byId, [id]); return result.rows[0] || null; }
   async function loadSession(jti) { const result = await db(SQL.loadSession, [jti]); return result.rows[0] || null; }
   function isEligibleUser(user) {
-    return Boolean(
-      user &&
-      user.is_guest === false &&
-      typeof user.google_sub === 'string' && user.google_sub.length > 0 &&
-      user.status === 'active'
-    );
+    if (!user) return false;
+    if (user.is_guest !== false) return false;
+    if (user.status !== 'active') return false;
+    // ✅ USERNAME_LOGIN: Google account OR local username/password account
+    const isGoogle = typeof user.google_sub === 'string' && user.google_sub.length > 0;
+    const isLocal = typeof user.username === 'string' && user.username.length > 0 &&
+                   typeof user.password_hash === 'string' && user.password_hash.length > 0;
+    return isGoogle || isLocal;
   }
 
   async function identify(token) {
@@ -388,6 +437,46 @@ module.exports = function createAuth({ pool, env = process.env, fetchImpl, log =
       }
     }
     if (!isEligibleUser(user)) throw err('google_account_required', 403);
+    const { token } = await createSessionFor(user);
+
+    setSessionCookie(res, token, { secure: isProd });
+    res.status(200).json({ ok: true, token, user: publicUser(user), authMode: 'cookie' });
+  }
+
+  // ✅ USERNAME_LOGIN — POST /auth/login { username, password }
+  async function login(req, res) {
+    limit('login', req, 10, 60000);
+    const body = req.body || {};
+    const username = String(body.username == null ? '' : body.username).trim().toLowerCase();
+    const password = String(body.password == null ? '' : body.password);
+
+    if (!USERNAME_RE.test(username) || password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      throw err('invalid_credentials', 401);
+    }
+
+    let user = null;
+    try {
+      const result = await db(SQL.byUsername, [username]);
+      user = result.rows[0] || null;
+    } catch (error) {
+      log.error('login lookup failed:', error?.message);
+      throw err('auth_backend_unavailable', 503);
+    }
+
+    let valid = false;
+    if (user && user.username) {
+      valid = verifyPassword(password, user.password_hash);
+    } else {
+      dummyHashCheck(password); // نفس وقت الجواب باش ما نسليوش على وجود المستخدم
+      valid = false;
+    }
+    if (!valid || !user) throw err('invalid_credentials', 401);
+
+    if (user.status !== 'active') throw err('account_disabled', 403);
+    if (user.is_guest !== false) throw err('invalid_credentials', 401);
+    if (!isEligibleUser(user)) throw err('invalid_credentials', 401);
+
+    await db(SQL.touch, [user.id]).catch(() => {});
     const { token } = await createSessionFor(user);
 
     setSessionCookie(res, token, { secure: isProd });
@@ -489,9 +578,10 @@ module.exports = function createAuth({ pool, env = process.env, fetchImpl, log =
 
   const handlers = {
     async config(req, res) {
-      res.status(200).json({ ok: true, googleClientId: clientId || null, guest: false, authMode: 'cookie' });
+      res.status(200).json({ ok: true, googleClientId: clientId || null, guest: false, authMode: 'cookie', login: true });
     },
     google,
+    login,   // ✅ USERNAME_LOGIN
     async guest() { throw err('guest_disabled', 403); },
     me, profile, logout, logoutAll, createWsTicket
   };
@@ -513,6 +603,7 @@ module.exports = function createAuth({ pool, env = process.env, fetchImpl, log =
   function register(app) {
     app.get('/auth/config', wrap(handlers.config));
     app.post('/auth/google', wrap(handlers.google));
+    app.post('/auth/login', wrap(handlers.login));       // ✅ USERNAME_LOGIN
     app.post('/auth/guest', wrap(handlers.guest));
     app.get('/auth/me', wrap(handlers.me));
     app.post('/auth/profile', wrap(handlers.profile));
@@ -546,6 +637,8 @@ module.exports = function createAuth({ pool, env = process.env, fetchImpl, log =
     setReady,
     cleanName,
     cleanColor,
+    hashPassword,     // ✅ USERNAME_LOGIN
+    verifyPassword,  // ✅ USERNAME_LOGIN
     consumeWsTicket,
     isSessionValid,
     setSessionRevokedHandler,

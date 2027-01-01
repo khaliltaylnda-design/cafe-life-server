@@ -37,6 +37,17 @@ input,select,textarea{font:inherit}
 .loginStatus{min-height:24px;font-size:14px;color:var(--mute)}
 .loginStatus.bad{color:#ff9b8a}
 
+/* ✅ USERNAME_LOGIN — فورمة الدخول */
+#pwdForm{display:flex;flex-direction:column;gap:10px;width:min(88vw,300px);margin:6px 0 0}
+.loginInput{
+  width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+  color:var(--ink);padding:12px 14px;min-height:48px;font-size:15px;outline:none;text-align:center;
+}
+.loginInput:focus{border-color:var(--gold)}
+#pwdForm .btn{min-height:48px;font-weight:700}
+.orLine{display:flex;align-items:center;gap:10px;width:min(88vw,300px);color:var(--mute);font-size:12.5px}
+.orLine::before,.orLine::after{content:'';flex:1;height:1px;background:var(--line)}
+
 /* ============ أزرار ============ */
 .btn{
   background:var(--panel2);color:var(--ink);border:1px solid var(--line);
@@ -270,7 +281,14 @@ input,select,textarea{font:inherit}
 <div class="screen" id="loginScreen" hidden>
   <div class="logo">☕</div>
   <div class="brand">Cafe Life</div>
-  <p class="sub">دخول بحساب Google باش تلعب الشطرنج، الشكبة والرامي مع صحابك</p>
+  <p class="sub">دخول باش تلعب الشطرنج، الشكبة والرامي مع صحابك</p>
+  <!-- ✅ USERNAME_LOGIN — فورمة اسم المستخدم وكلمة السر -->
+  <form id="pwdForm" autocomplete="off">
+    <input class="loginInput" id="loginUsername" type="text" placeholder="اسم المستخدم" maxlength="40" autocomplete="username" spellcheck="false" autocapitalize="none" dir="ltr">
+    <input class="loginInput" id="loginPassword" type="password" placeholder="كلمة السر" maxlength="128" autocomplete="current-password" dir="ltr">
+    <button class="btn primary" id="btnPwdLogin" type="submit">دخول</button>
+  </form>
+  <div class="orLine">Google (إذا تربط لاحقاً)</div>
   <div id="gBtnWrap"></div>
   <div class="loginStatus" id="loginStatus"></div>
 </div>

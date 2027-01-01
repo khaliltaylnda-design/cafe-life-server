@@ -3,7 +3,7 @@
 // frontend/app.js — المتحكم الرئيسي:
 // 1) عند التحميل: /auth/config ثم استرجاع الجلسة عبر /auth/me (كوكي + Bearer)
 // 2) إذا داخل → تذكرة WebSocket (/auth/ws-ticket) + اتصال + join
-// 3) إذا ماهوش داخل → شاشة الدخول بزر Google (Google Identity Services)
+// 3) إذا ماهوش داخل → شاشة الدخول: فورمة username/password ✅ + زر Google (إذا معديّ)
 // 4) زر خروج: POST /auth/logout + يقفل WS + يسكّر المايك + يرجع للدخول
 // السيرفر هو الحكم في كل شي — الواجهة تعرض حالتو برك.
 
@@ -74,10 +74,15 @@ var App = (function () {
     var wrap = U.$('gBtnWrap');
     U.clearNode(wrap);
     if (!cfg.googleClientId) {
-      wrap.appendChild(U.el('div', 'emptyNote',
-        'الدخول بـ Google مو معديّ في السيرفر (GOOGLE_CLIENT_ID ناقص)'));
+      // ✅ USERNAME_LOGIN — Google موش مربوط توا: نخبّو زر Google برك
+      wrap.hidden = true;
+      var orLine = document.querySelector('.orLine');
+      if (orLine) orLine.hidden = true;
       return;
     }
+    wrap.hidden = false;
+    var orLine = document.querySelector('.orLine');
+    if (orLine) orLine.hidden = false;
     wrap.appendChild(U.el('div', 'emptyNote', 'تسخّم زر الدخول...'));
     var tries = 0;
     var timer = setInterval(function () {
@@ -122,6 +127,33 @@ var App = (function () {
     try {
       user = await Auth.google(credential);
       if (!user) throw new Error('ما رجعتش بيانات المستخدم');
+      st2.textContent = '';
+      enterGame(user);
+    } catch (e) {
+      st2.textContent = Auth.errText(e.code || e.message, e.message);
+      st2.className = 'loginStatus bad';
+    }
+  }
+
+  // ✅ USERNAME_LOGIN — فورمة اسم المستخدم + كلمة السر
+  async function onPwdSubmit(ev) {
+    ev.preventDefault();
+    var uInp = U.$('loginUsername');
+    var pInp = U.$('loginPassword');
+    var st2 = U.$('loginStatus');
+    var username = String(uInp.value || '').trim();
+    var password = String(pInp.value || '');
+    if (!username || !password) {
+      U.$('loginStatus').textContent = 'أكتب اسم المستخدم وكلمة السر';
+      U.$('loginStatus').className = 'loginStatus bad';
+      return;
+    }
+    st2.textContent = 'جارٍ الدخول...';
+    st2.className = 'loginStatus';
+    try {
+      user = await Auth.login(username, password);
+      if (!user) throw new Error('ما رجعتش بيانات المستخدم');
+      pInp.value = '';
       st2.textContent = '';
       enterGame(user);
     } catch (e) {
@@ -594,6 +626,9 @@ var App = (function () {
     U.$('connWrap').addEventListener('click', function () {
       if (!Net.isConnected()) { connStatus('warn', 'نتوصلو...'); Net.forceReconnect(); }
     });
+
+    // ✅ USERNAME_LOGIN — فورمة الدخول
+    U.$('pwdForm').addEventListener('submit', onPwdSubmit);
 
     // أزرار إقفال المودالات (data-close="modalId")
     document.querySelectorAll('[data-close]').forEach(function (b) {

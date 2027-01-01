@@ -1,7 +1,8 @@
 'use strict';
 
 // frontend/auth-client.js — الدخول والجلسة حسب auth.js الحقيقي:
-//   GET  /auth/config                        -> { ok, googleClientId, authMode:'cookie' }
+//   GET  /auth/config                        -> { ok, googleClientId, authMode:'cookie', login:true }
+//   POST /auth/login    { username, password } -> { ok, token, user }   ✅ USERNAME_LOGIN
 //   POST /auth/google    { credential }       -> { ok, token, user }
 //   GET  /auth/me                            -> { ok, user }
 //   POST /auth/logout                         -> { ok }
@@ -49,8 +50,9 @@ var Auth = (function () {
 
   async function init() {
     var r = await request('/auth/config');
-    if (r.ok && r.data && r.data.ok && r.data.googleClientId) {
-      config.googleClientId = String(r.data.googleClientId);
+    if (r.ok && r.data && r.data.ok) {
+      config.googleClientId = r.data.googleClientId ? String(r.data.googleClientId) : null;
+      config.login = r.data.login === true;
     }
     return r;
   }
@@ -65,6 +67,19 @@ var Auth = (function () {
 
   async function google(credential) {
     var r = await request('/auth/google', { method: 'POST', body: { credential: credential } });
+    if (r.ok && r.data && r.data.ok) {
+      if (r.data.token) setToken(r.data.token);
+      return r.data.user || null;
+    }
+    var code = (r.data && r.data.error) || ('http_' + r.status);
+    var e = new Error(code);
+    e.code = code;
+    throw e;
+  }
+
+  // ✅ USERNAME_LOGIN — دخول بـ username + password
+  async function login(username, password) {
+    var r = await request('/auth/login', { method: 'POST', body: { username: username, password: password } });
     if (r.ok && r.data && r.data.ok) {
       if (r.data.token) setToken(r.data.token);
       return r.data.user || null;
@@ -103,6 +118,7 @@ var Auth = (function () {
       'account_disabled': 'الحساب موقوف',
       'google_account_required': 'لازم حساب Google',
       'guest_disabled': 'الدخول الضيف موقوف',
+      'invalid_credentials': 'اسم المستخدم ولا كلمة السر غالطة',   // ✅ USERNAME_LOGIN
       'too_many_tickets': 'بزاف تذاكر — استنى شوية وعاود',
       'bad_token': 'توكن Google غالط — عاود الدخول',
       'bad_signature': 'توكن Google غالط — عاود الدخول',
@@ -122,6 +138,7 @@ var Auth = (function () {
     init: init,
     restore: restore,
     google: google,
+    login: login,       // ✅ USERNAME_LOGIN
     logout: logout,
     profile: profile,
     wsTicket: wsTicket,
