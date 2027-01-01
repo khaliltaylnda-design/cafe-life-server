@@ -229,6 +229,8 @@ function isAllowedOrigin(origin) {
   const norm = String(origin).replace(/\/+$/, '');
   if (norm === 'https://api.signalforce.si') return true;   // ✅ AGENT UI
   if (norm === ENV.FRONTEND_ORIGIN) return true;
+  const renderExternal = String(process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (renderExternal && norm === renderExternal) return true;   // ✅ SELF-HOSTED INDEX
   const host = ENV.FRONTEND_ORIGIN.replace(/^https?:\/\//, '');
   const alt = host.startsWith('www.') ? host.replace(/^www\./, '') : 'www.' + host;
   if (norm === 'https://' + alt) return true;
@@ -377,7 +379,6 @@ app.use(express.json({ limit: '20kb' }));
 app.use(cookieParser());
 
 // Basic routes
-app.get('/', (_req, res) => res.status(200).send('Cafe Life Server running'));
 app.get('/version', (_req, res) => res.json({ service: 'Cafe Life', status: 'ok' }));
 app.get('/db-check', async (_req, res) => {
   if (!pool) return res.status(503).json({ ok: false });
@@ -419,6 +420,13 @@ registerAgentRoutes(app, {
   pool,
   log: logger,
 });
+
+// ============================================================================
+// 9b. STATIC FRONTEND — serve frontend/index.html + assets
+// ============================================================================
+const FRONTEND_DIR = path.join(__dirname, 'frontend');
+app.use(express.static(FRONTEND_DIR, { index: false, maxAge: '10m' }));
+app.get('/', (_req, res) => res.sendFile(path.join(FRONTEND_DIR, 'index.html')));
 
 // ============================================================================
 // 10. GAME MODULES
@@ -733,6 +741,7 @@ async function startServer() {
     console.log(`Wager: ${READY.wager ? 'ready' : 'unavailable'}`);
     console.log(`Withdrawals: ${READY.withdrawals ? 'ready' : 'unavailable'}`);   // ✅ WITHDRAWALS
     console.log(`Agent: /agent/ui (admin only)`);                               // ✅ AGENT
+    console.log(`Index: / (frontend/index.html)`);                              // ✅ INDEX
     console.log(`Games: ${GAMES.map(g => g.prefix).join(', ')}`);
     console.log('==============================================');
   });
