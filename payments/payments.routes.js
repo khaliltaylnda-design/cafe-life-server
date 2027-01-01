@@ -9,7 +9,7 @@ const err = (code, status = 400) =>
   Object.assign(new Error(code), { code, status });
 
 module.exports = function registerPaymentsRoutes(app, options = {}) {
-  const { stripe, wallet, identify, pool, log = console } = options;
+  const { stripe, wallet, identify, identifyRequest, pool, log = console } = options;
 
   if (!stripe) {
     log.warn('[PAYMENTS] Stripe not configured; payment routes disabled.');
@@ -20,16 +20,20 @@ module.exports = function registerPaymentsRoutes(app, options = {}) {
     throw new Error('registerPaymentsRoutes requires wallet');
   }
 
-  if (typeof identify !== 'function') {
-    throw new Error('registerPaymentsRoutes requires identify()');
+  if (typeof identify !== 'function' && typeof identifyRequest !== 'function') {
+    throw new Error('registerPaymentsRoutes requires identify() or identifyRequest()');
   }
 
   if (!pool) {
     throw new Error('registerPaymentsRoutes requires pool');
   }
 
+  // ✅ FIX: Stripe success/cancel redirects must point at the real frontend.
+  // Priority: FRONTEND_URL (Render env) → FRONTEND_ORIGIN (the same env var
+  // server.js already uses) → last-resort default.
   const FRONTEND_URL = (
     process.env.FRONTEND_URL ||
+    process.env.FRONTEND_ORIGIN ||
     'https://cafe-life.onrender.com'
   ).replace(/\/+$/, '');
 
@@ -39,7 +43,15 @@ module.exports = function registerPaymentsRoutes(app, options = {}) {
     return match ? match[1] : '';
   }
 
+  // ✅ FIX: accept cookie (cafe_session) OR Bearer — identical to wallet and
+  // wager routes. Previously only the Bearer header worked here, so clients
+  // relying on the session cookie got 401 on /payments/* endpoints.
   async function requireUser(req) {
+    if (typeof identifyRequest === 'function') {
+      const user = await identifyRequest(req);
+      if (user && user.id != null) return user;
+      throw err('unauthorized', 401);
+    }
     const user = await identify(bearer(req));
     if (!user) throw err('unauthorized', 401);
     return user;
@@ -262,7 +274,7 @@ module.exports = function registerPaymentsRoutes(app, options = {}) {
     res.status(200).json({ ok: true, items });
   }));
 
-  log.log('[PAYMENTS] Checkout routes registered.');
+  log.log('[PAYMENTS] Checkout routes registered (cookie + Bearer).');
 
   return { enabled: true };
 };
