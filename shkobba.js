@@ -300,7 +300,7 @@ module.exports = function createShkobbaGame({
   // ======================================================================
   function shkPush(r) {
     const ids = [r.a, r.b, ...r.spec].filter(Boolean);
-    const offer = (r.wagerId && !r.wagerSettled && r.wagerOwner != null) ? {
+    const offer = (r.status === 'wait' && r.wagerId && !r.wagerSettled && r.wagerOwner != null) ? {   // ✅ offer كان في حالة المعلّق
       wagerId: r.wagerId,
       amount: r.wagerAmount,
       by: r.wagerOwner,
@@ -314,7 +314,7 @@ module.exports = function createShkobbaGame({
       turn: r.turn, deck: r.deck.length, nHand: { a: r.hand.a.length, b: r.hand.b.length },
       taken: { a: r.cap.a.length, b: r.cap.b.length },
       sk: r.sk, last: r.last, summary: r.summary, winner: r.winner, forfeit: r.forfeit, ready: [...r.ready],
-      wager: r.wagerAmount || null,
+      wager: (r.wagerAmount && r.status === 'play') ? r.wagerAmount : null,   // ✅ يتبين كان بعد القبول
       wagerId: r.wagerId || null,
       offer,
     };
@@ -349,7 +349,8 @@ module.exports = function createShkobbaGame({
         const other = slot === 'a' ? 'b' : 'a';
         const opponentId = r[other];
         const wasInGame = (r.status === 'play' || r.status === 'round');
-        const wasWaitingWithWager = r.status === 'wait' && r.wagerId && !r.wagerSettled && !r.wagerSettling;
+        // ✅ CAFE-V3: refresh من المستقبِل ما يلغيش العرض — كان لو خرج صاحب العرض نفسو
+        const wasWaitingWithWager = r.status === 'wait' && r.wagerId && !r.wagerSettled && !r.wagerSettling && r.wagerOwner === id;
 
         // [H-06] Snapshot BEFORE any mutation
         const wagerSnapshot = (wasInGame && opponentId && r.wagerAmount > 0 && !r.wagerSettled && !r.wagerSettling) ? {
@@ -574,6 +575,7 @@ module.exports = function createShkobbaGame({
     if (!wagerId) return fail(id, 'Invalid wager id');
 
     const r = shkOf(id); if (!r) return;
+    if (r.status !== 'wait') return fail(id, 'Game already started');
     if (!r.wagerId || r.wagerSettled || r.wagerId !== wagerId) {
       return fail(id, 'Offer not available');
     }
@@ -589,6 +591,40 @@ module.exports = function createShkobbaGame({
         fail(id, 'Offer is no longer pending');
       } else if (ownerId) {
         send(sockets.get(ownerId), { type: 'shk:wager_rejected', wagerId, by: id });
+      }
+      shkPush(r);
+    } finally {
+      r.wagerCreating = false;
+    }
+  }
+
+  // ======================================================================
+  // CANCEL BY OWNER — ✅ CAFE-V3: زر إلغاء العرض في الواجهة الجديدة
+  // ======================================================================
+  async function shkCancelWager(id, rawWagerId) {
+    const wagerId = validateWagerId(rawWagerId);
+    if (!wagerId) return fail(id, 'Invalid wager id');
+
+    const r = shkOf(id); if (!r) return;
+    if (r.status !== 'wait') return fail(id, 'Game already started');
+    if (!r.wagerId || r.wagerSettled || r.wagerId !== wagerId) {
+      return fail(id, 'Offer not available');
+    }
+    if (id !== r.wagerOwner) return fail(id, 'You cannot cancel your own offer');
+
+    if (r.wagerCreating) return fail(id, 'Another action is in progress');
+    r.wagerCreating = true;
+
+    try {
+      const otherId = id === r.a ? r.b : r.a;
+      await cancelRoomPendingWager(r, `owner_cancel:${id}`);
+      if (otherId) {
+        send(sockets.get(otherId), {
+          type: 'shk:wager_cancelled',
+          wagerId,
+          by: id,
+          byName: nameOf(id),
+        });
       }
       shkPush(r);
     } finally {
@@ -827,6 +863,7 @@ module.exports = function createShkobbaGame({
         case 'shk:wager_accept':   safeAsync(shkAcceptWager, 'accept')(id, d.wagerId); break;
         case 'shk:wager_reject':   safeAsync(shkRejectWager, 'reject')(id, d.wagerId); break;
         case 'shk:wager_counter':  safeAsync(shkCounterWager, 'counter')(id, d.wagerId, d.amount); break;
+        case 'shk:wager_cancel':   safeAsync(shkCancelWager, 'cancel')(id, d.wagerId); break;
 
         // Gameplay
         case 'shk:play':    safe(shkPlay, 'play')(id, d); break;

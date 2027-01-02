@@ -48,6 +48,24 @@ input,select,textarea{font:inherit}
 .orLine{display:flex;align-items:center;gap:10px;width:min(88vw,300px);color:var(--mute);font-size:12.5px}
 .orLine::before,.orLine::after{content:'';flex:1;height:1px;background:var(--line)}
 
+
+/* ✅ WAGER-TOP — صندوق الرهان الكبير فوق البانل (بلا سكرول على التليفون) */
+.wTopBox{border:2px solid #ffca58;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center;background:linear-gradient(#2c2019,#170f0a);box-shadow:0 4px 18px #000a}
+.wTopBox.incoming{border-color:#ffca58}
+.wTopBox.mine{border-color:#27ae60}
+.wTopBox.offer{border-color:#7a5230}
+.wTopTitle{font-size:17px;font-weight:800;color:#ffca58;line-height:1.6}
+.wTopSub{font-size:13px;color:var(--mute);line-height:1.5}
+.wTopBtns{display:flex;gap:10px;flex-wrap:wrap}
+.wTopBtns .btn{flex:1;min-height:58px;font-size:17.5px;font-weight:800;border-radius:14px}
+.wTopRow{display:flex;gap:10px;align-items:stretch}
+.wTopAmount{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:10px;min-height:52px;font-size:17px;text-align:center;outline:none}
+.wTopAmount:focus{border-color:var(--gold)}
+.wTopRow .btn{min-height:52px;font-size:16.5px;font-weight:800;border-radius:12px}
+.wTopSingle{min-height:54px !important;font-size:16.5px !important;font-weight:800;border-radius:14px}
+#chessWagerTop,#shkWagerTop,#rumWagerTop{margin:0 0 12px}
+#chessWagerTop:empty,#shkWagerTop:empty,#rumWagerTop:empty{margin:0}
+
 /* ============ أزرار ============ */
 .btn{
   background:var(--panel2);color:var(--ink);border:1px solid var(--line);
@@ -340,6 +358,8 @@ input,select,textarea{font:inherit}
       <button class="btn small" id="chessX">خروج</button>
     </div>
     <div class="panelBody">
+      <!-- ✅ WAGER-TOP: صندوق الرهان الكبير فوق البورد -->
+      <div id="chessWagerTop"></div>
       <div class="gameGrid">
         <div>
           <div class="clockRow">
@@ -363,6 +383,8 @@ input,select,textarea{font:inherit}
       <button class="btn small" id="shkX">خروج</button>
     </div>
     <div class="panelBody">
+      <!-- ✅ WAGER-TOP: صندوق الرهان الكبير -->
+      <div id="shkWagerTop"></div>
       <div id="shkInfoArea"></div>
       <div class="cardsArea" id="shkTableArea"></div>
       <div class="cardsRowWrap"><div class="cardsRow" id="shkHandArea"></div></div>
@@ -378,6 +400,8 @@ input,select,textarea{font:inherit}
       <button class="btn small" id="rumX">خروج</button>
     </div>
     <div class="panelBody">
+      <!-- ✅ WAGER-TOP: صندوق الرهان الكبير -->
+      <div id="rumWagerTop"></div>
       <div class="seatsRow" id="rumSeatsArea"></div>
       <div class="rumCenter" id="rumCenterArea"></div>
       <div id="rumInfoArea"></div>

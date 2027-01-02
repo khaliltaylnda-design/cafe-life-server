@@ -187,29 +187,7 @@ var ShkUI = (function () {
       side.appendChild(goalBox);
     }
 
-    // الرهان في حالة wait وانت جالس
-    if (st.status === 'wait' && seat) {
-      var box = U.el('div', 'wagerBox');
-      box.appendChild(U.el('div', 'wagerTitle', 'الرهان (الحد: ' + MIN_WAGER + ' - ' + U.fmt(MAX_WAGER) + ')'));
-      var inp = U.el('input', 'numInput');
-      inp.type = 'number'; inp.min = MIN_WAGER; inp.max = MAX_WAGER; inp.step = 1;
-      inp.value = 300; inp.dir = 'ltr';
-      box.appendChild(inp);
-      var offerBtn = U.el('button', 'btn primary', 'اعرض رهان');
-      offerBtn.addEventListener('click', function () {
-        var n = parseInt(inp.value, 10);
-        if (!Number.isInteger(n) || n < MIN_WAGER || n > MAX_WAGER) {
-          App.toast('مبلغ غالط — من ' + MIN_WAGER + ' إلى ' + U.fmt(MAX_WAGER), true);
-          return;
-        }
-        Net.send({ type: 'shk:wager_offer', amount: n });
-      });
-      box.appendChild(offerBtn);
-      if (st.offer) {
-        box.appendChild(U.el('div', 'smallNote', 'عرض معلّق من ' + st.offer.byName + ' بـ ' + U.fmt(st.offer.amount) + ' — عندو دقيقة'));
-      }
-      side.appendChild(box);
-    }
+    // ✅ الرهان صار في الصندوق الكبير فوق الطاولة (shkWagerTop)
 
     var row = U.el('div', 'btnRow');
     if (st.status === 'round' && seat) {
@@ -249,7 +227,26 @@ var ShkUI = (function () {
     }
   }
 
+  // ✅ صندوق الرهان الكبير فوق الطاولة — مدفوع بالحالة
+  function drawWagerTop() {
+    var host = U.$('shkWagerTop');
+    if (!host) return;
+    U.clearNode(host);
+    if (!st || st.status !== 'wait') return;
+    var seat = st.you === 'a' || st.you === 'b';
+    if (!seat) return;
+    var opponent = st.you === 'a' ? (st.names && st.names.b) : (st.names && st.names.a);
+    if (!opponent) opponent = 'خصمك';
+    host.appendChild(U.wagerTop({
+      st: st, seat: true, myId: Net.my.id, opponent: opponent,
+      send: function (o) { Net.send(o); },
+      toast: function (t, bad) { App.toast(t, bad); },
+      min: MIN_WAGER, max: MAX_WAGER, prefix: 'shk:'
+    }));
+  }
+
   function redraw() {
+    drawWagerTop();
     drawInfo();
     drawTable();
     drawHand();
@@ -282,21 +279,48 @@ var ShkUI = (function () {
   Net.on('shk:state', function (d) {
     st = d;
     if (isOpen) redraw();
-    App.syncWagerModal('shk', d.offer ? d.offer : null);
   });
+  // ✅ ترجمة أخطاء السيرفر للعربية — ما تبانش إنجليزية أبداً
+  var SHK_ERR = {
+    'Invalid room ID': 'رقم الطاولة غالط',
+    'Game already started': 'اللعبة بدات',
+    'Not seated': 'ماكاش مقعدك في هذي الطاولة',
+    'Invalid wager amount': 'مبلغ الرهان غالط (من 300 إلى 100,000)',
+    'An offer already exists': 'فما عرض رهان معلّق — اقبله ولا ارفضه',
+    'Invalid wager id': 'رقم الرهان غالط',
+    'Offer not available': 'العرض انتهى ولا خذاوه غيرك',
+    'You cannot accept your own offer': 'ما تنجمش تقبل عرضك',
+    'You cannot reject your own offer': 'ما تنجمش ترفض عرضك',
+    'You cannot counter your own offer': 'ما تنجمش تعمل عرض مضاد على عرضك',
+    'You cannot wager against yourself': 'ما تنجمش تراهن ضد روحك',
+    'Another action is in progress': 'عملية أخرى في الطريق — استنى شوية',
+    'Another wager is active; please retry in a moment': 'فما رهان آخر في الطاولة — عاود بعد شوية',
+    'Offer expired or was taken': 'العرض انتهى ولا خذاوه غيرك',
+    'Wager not found': 'الرهان ما لقيناهوش',
+    'Invalid card': 'ورقة غالطة',
+    'Invalid choice': 'اختيار غالط',
+    'Cannot take': 'ما تنجمش تاخذ هذي الكروت',
+    'Invalid take card': 'ورقة الغنيمة غالطة',
+    'Previous wager still settling': 'الرهان الفارط يتسوّا — استنى شوية'
+  };
   Net.on('shk:err', function (d) {
-    App.toast('شكبة: ' + (d.text || 'خطأ'), true);
+    var t = String((d && d.text) || '');
+    var m = t.match(/Not enough tokens \(need (\d+), have (\d+)\)/);
+    var ar;
+    if (m) ar = 'رصيدك ما يكفيش (لازم ' + U.fmt(m[1]) + '، عندك ' + U.fmt(m[2]) + ')';
+    else ar = SHK_ERR[t] || 'مشكلة — عاود جرّب';
+    App.toast('شكبة: ' + ar, true);
   });
   Net.on('shk:wager_offer', function (d) {
-    App.toast('عرض رهان من ' + (d.byName || 'خصمك') + ' (' + U.fmt(d.amount) + ' عملة)', false);
-    App.incomingWager('shk', d);
+    App.toast('🔔 ' + (d.byName || 'خصمك') + ' عرض عليك رهان ' + U.fmt(d.amount) + ' عملة — صندوق القبول فوق الطاولة', false);
   });
   Net.on('shk:wager_rejected', function (d) {
-    App.closeWagerModal('shk');
-    App.toast('خصمك رفض الرهان', true);
+    App.toast('خصمك رفض الرهان — رجعتك فلوسك', true);
+  });
+  Net.on('shk:wager_cancelled', function (d) {
+    App.toast((d.byName || 'خصمك') + ' لغا العرض وارجعتلو فلوسو', false);
   });
   Net.on('shk:wager_expired', function (d) {
-    App.closeWagerModal('shk');
     App.toast('انتهى وقت الرهان وارجعت الفلوس', true);
   });
 

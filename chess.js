@@ -315,7 +315,7 @@ module.exports = function createChessGame({
     const ids = [r.w, r.b, ...r.spec].filter(Boolean);
     const turn = r.chess.turn();
 
-    const offer = (r.wagerId && !r.wagerSettled && r.wagerOwner != null) ? {
+    const offer = (r.status === 'wait' && r.wagerId && !r.wagerSettled && r.wagerOwner != null) ? {   // ✅ offer كان في حالة المعلّق
       wagerId: r.wagerId,
       amount: r.wagerAmount,
       by: r.wagerOwner,
@@ -337,7 +337,7 @@ module.exports = function createChessGame({
       check: r.status === 'play' && is(r.chess, 'isCheck', 'in_check'),
       white: r.w ? { id: r.w, name: nameOf(r.w) } : null,
       black: r.b ? { id: r.b, name: nameOf(r.b) } : null,
-      wager: r.wagerAmount > 0 ? r.wagerAmount : null,
+      wager: (r.wagerAmount > 0 && r.status === 'play') ? r.wagerAmount : null,   // ✅ يتبين كان بعد القبول (نشيط)
       wagerId: r.wagerId || null,
       offer,
     };
@@ -362,7 +362,8 @@ module.exports = function createChessGame({
         const slot = r.w === id ? 'w' : 'b';
         const opponent = slot === 'w' ? r.b : r.w;
         const wasPlaying = r.status === 'play';
-        const wasWaitingWithPendingOffer = r.status === 'wait' && r.wagerId && !r.wagerSettled && !r.wagerSettling;
+        // ✅ CAFE-V3: refresh من المستقبِل ما يلغيش العرض — كان لو خرج صاحب العرض نفسو
+        const wasWaitingWithPendingOffer = r.status === 'wait' && r.wagerId && !r.wagerSettled && !r.wagerSettling && r.wagerOwner === id;
 
         // ---- Snapshot BEFORE any mutation ----
         const settleSnapshot = (wasPlaying && opponent && r.wagerAmount > 0 && !r.wagerSettled) ? {
@@ -578,6 +579,7 @@ module.exports = function createChessGame({
 
     const r = roomOf(id);
     if (!r) return;
+    if (r.status !== 'wait') return fail(id, E.NOT_WAIT, 'Game already started');
     if (!r.wagerId || r.wagerSettled || r.wagerId !== wagerId) {
       return fail(id, E.OFFER_UNAVAILABLE, 'Offer not available');
     }
@@ -596,6 +598,42 @@ module.exports = function createChessGame({
         fail(id, E.NOT_PENDING, 'Offer is no longer pending');
       } else if (ownerId) {
         send(sockets.get(ownerId), { type: 'chess:wager_rejected', wagerId, by: id });
+      }
+      pushRoom(r);
+    } finally {
+      r.wagerCreating = false;
+    }
+  }
+
+  // ========================================================================
+  // CANCEL BY OWNER — ✅ CAFE-V3: زر إلغاء العرض في الواجهة الجديدة
+  // ========================================================================
+  async function chessCancelWager(id, rawWagerId) {
+    const wagerId = validateWagerId(rawWagerId);
+    if (!wagerId) return fail(id, E.INVALID_WAGER_ID, 'Invalid wager id');
+
+    const r = roomOf(id);
+    if (!r) return;
+    if (r.status !== 'wait') return fail(id, E.NOT_WAIT, 'Game already started');
+    if (!r.wagerId || r.wagerSettled || r.wagerId !== wagerId) {
+      return fail(id, E.OFFER_UNAVAILABLE, 'Offer not available');
+    }
+    if (id !== r.wagerOwner) {
+      return fail(id, E.SELF_OFFER, 'You cannot cancel');
+    }
+    if (r.wagerCreating) return fail(id, E.BUSY, 'Another action is in progress');
+    r.wagerCreating = true;
+
+    try {
+      const otherId = id === r.w ? r.b : r.w;
+      await cancelRoomPendingWager(r, `owner_cancel:${id}`);
+      if (otherId) {
+        send(sockets.get(otherId), {
+          type: 'chess:wager_cancelled',
+          wagerId,
+          by: id,
+          byName: nameOf(id),
+        });
       }
       pushRoom(r);
     } finally {
@@ -846,6 +884,7 @@ module.exports = function createChessGame({
         case 'chess:wager_accept':  safeAsync(chessAcceptWager, 'accept')(id, d.wagerId); break;
         case 'chess:wager_reject':  safeAsync(chessRejectWager, 'reject')(id, d.wagerId); break;
         case 'chess:wager_counter': safeAsync(chessCounterWager, 'counter')(id, d.wagerId, d.amount); break;
+        case 'chess:wager_cancel':  safeAsync(chessCancelWager, 'cancel')(id, d.wagerId); break;
 
         // Gameplay
         case 'chess:move':    safe(chessMove, 'move')(id, d); break;

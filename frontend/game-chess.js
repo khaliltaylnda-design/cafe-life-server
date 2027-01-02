@@ -3,7 +3,7 @@
 // frontend/game-chess.js — واجهة الشطرنج حسب chess.js الحقيقي.
 // رسائل السيرفر:
 //   chess:state {room,fen,turn,status,result,last,san,draw,clock,check,white,black,wager,wagerId,offer,you,moves}
-//   chess:err {code,text} | chess:wager_offer | chess:wager_rejected | chess:wager_expired
+//   chess:err {code,text} | chess:wager_offer | chess:wager_rejected | chess:wager_cancelled | chess:wager_expired
 // نبعتو:
 //   chess:join {room} | chess:leave | chess:move {from,to,promo}
 //   chess:resign | chess:again | chess:draw | chess:accept | chess:decline
@@ -180,32 +180,8 @@ var ChessUI = (function () {
     U.clearNode(side);
     if (!st) return;
 
-    // الرهان
+    // ✅ الرهان صار في الصندوق الكبير فوق البورد (wagerTop) — هنا برك أزرار اللعب
     var seat = st.you === 'w' || st.you === 'b';
-    if (st.status === 'wait' && seat) {
-      var box = U.el('div', 'wagerBox');
-      box.appendChild(U.el('div', 'wagerTitle', 'الرهان (الحد: ' + MIN_WAGER + ' - ' + U.fmt(MAX_WAGER) + ')'));
-      var inp = U.el('input', 'numInput');
-      inp.type = 'number'; inp.min = MIN_WAGER; inp.max = MAX_WAGER; inp.step = 1;
-      inp.value = 300; inp.dir = 'ltr'; inp.id = 'chessWagerAmount';
-      box.appendChild(inp);
-      var offerBtn = U.el('button', 'btn primary', 'اعرض رهان');
-      offerBtn.addEventListener('click', function () {
-        var n = parseInt(inp.value, 10);
-        if (!Number.isInteger(n) || n < MIN_WAGER || n > MAX_WAGER) {
-          App.toast('ادخل مبلغ صحيح من ' + MIN_WAGER + ' إلى ' + U.fmt(MAX_WAGER) + ' (عدد كامل)', true);
-          return;
-        }
-        Net.send({ type: 'chess:wager_offer', amount: n });
-      });
-      box.appendChild(offerBtn);
-      side.appendChild(box);
-      if (st.offer) {
-        side.appendChild(U.el('div', 'smallNote', 'عرض معلّق من ' + (st.offer.byName || 'خصمك') + ' بـ ' + U.fmt(st.offer.amount) + ' — يظهرولك زر القبول'));
-      }
-    } else if (st.status === 'wait' && st.offer && seat) {
-      side.appendChild(U.el('div', 'wagerLine', 'عرض رهان معلّق: ' + U.fmt(st.offer.amount) + ' من ' + st.offer.byName));
-    }
 
     // أزرار اللعب
     var row = U.el('div', 'btnRow');
@@ -247,7 +223,27 @@ var ChessUI = (function () {
     side.appendChild(row);
   }
 
+  // ✅ صندوق الرهان الكبير فوق البورد — مدفوع بالحالة (state-driven)
+  function drawWagerTop() {
+    var host = U.$('chessWagerTop');
+    if (!host) return;
+    U.clearNode(host);
+    if (!st || st.status !== 'wait') return;
+    var seat = st.you === 'w' || st.you === 'b';
+    if (!seat) return;
+    var opponent = st.you === 'w'
+      ? (st.black && st.black.name ? st.black.name : (st.black ? 'خصمك' : 'استنى اللاعب الثاني'))
+      : (st.white && st.white.name ? st.white.name : (st.white ? 'خصمك' : 'استنى اللاعب الثاني'));
+    host.appendChild(U.wagerTop({
+      st: st, seat: true, myId: Net.my.id, opponent: opponent,
+      send: function (o) { Net.send(o); },
+      toast: function (t, bad) { App.toast(t, bad); },
+      min: MIN_WAGER, max: MAX_WAGER, prefix: 'chess:'
+    }));
+  }
+
   function redraw() {
+    drawWagerTop();
     drawBoard();
     drawInfo();
     drawSide();
@@ -298,23 +294,40 @@ var ChessUI = (function () {
     st = d;
     stAt = Date.now();
     if (isOpen) redraw();
-    App.syncWagerModal('chess', d.offer ? { wagerId: d.offer.wagerId, amount: d.offer.amount, by: d.offer.by, byName: d.offer.byName, expiresAt: d.offer.expiresAt } : null);
   }
 
   Net.on('chess:state', onState);
+  // ✅ رسائل الخطأ بالعربية — ما تظهرش إنجليزية أبداً
+  var ERR_AR = {
+    invalid_room: 'رقم الطاولة غالط',
+    invalid_amount: 'مبلغ الرهان غالط (من 300 إلى 100,000)',
+    invalid_move: 'حركة غالطة',
+    invalid_wager_id: 'رقم الرهان غالط',
+    not_seated: 'ماكاش مقعدك في هذي الطاولة',
+    game_already_started: 'اللعبة بدات',
+    offer_already_exists: 'فما عرض رهان معلّق — اقبله ولا ارفضه',
+    offer_not_available: 'العرض انتهى ولا خذاوه غيرك',
+    cannot_self_action: 'ما تنجمش تعمل هالحركة على عرضك',
+    action_in_progress: 'عملية أخرى في الطريق — استنى شوية',
+    insufficient_balance: 'رصيدك ما يكفيش لهذا الرهان',
+    room_has_active_wager: 'فما رهان آخر في هذي الطاولة — عاود بعد شوية',
+    wager_not_pending: 'العرض انتهى ولا خذاوه غيرك',
+    wager_not_found: 'الرهان ما لقيناهوش',
+    unknown_error: 'مشكلة — عاود جرّب'
+  };
   Net.on('chess:err', function (d) {
-    App.toast('شطرنج: ' + (d.text || d.code || 'خطأ'), true);
+    App.toast('شطرنج: ' + (ERR_AR[d && d.code] || 'مشكلة — عاود جرّب'), true);
   });
   Net.on('chess:wager_offer', function (d) {
-    App.toast('راك في عرض رهان من ' + (d.byName || 'خصمك') + ' (' + U.fmt(d.amount) + ' عملة)', false);
-    App.incomingWager('chess', d);
+    App.toast('🔔 ' + (d.byName || 'خصمك') + ' عرض عليك رهان ' + U.fmt(d.amount) + ' عملة — صندوق القبول فوق البورد', false);
   });
   Net.on('chess:wager_rejected', function (d) {
-    App.closeWagerModal('chess');
-    App.toast('خصمك رفض الرهان', true);
+    App.toast('خصمك رفض الرهان — رجعتك فلوسك', true);
+  });
+  Net.on('chess:wager_cancelled', function (d) {
+    App.toast((d.byName || 'خصمك') + ' لغا العرض وارجعتلو فلوسو', false);
   });
   Net.on('chess:wager_expired', function (d) {
-    App.closeWagerModal('chess');
     App.toast('انتهى وقت الرهان وارجعت الفلوس', true);
   });
 

@@ -9,7 +9,7 @@
 // نبعثو:
 //   rum:join {room} | rum:start | rum:draw {from:'d'/'s'} | rum:lay {groups:[[id,...]]}
 //   rum:place {meld, cards:[id]} | rum:discard {card:id} | rum:flush | rum:next | rum:again
-//   rum:leave | rum:buy {yes} | rum:wager_offer/accept/reject/counter
+//   rum:leave | rum:buy {yes} | rum:wager_offer/accept/reject/cancel/counter
 // السيرفر هو الحكم في: القواعد، المنع، الفرشة، الجوكر والسقوط 300.
 
 var RumUI = (function () {
@@ -198,29 +198,7 @@ var RumUI = (function () {
       row.appendChild(startBtn);
       row.appendChild(U.el('span', 'smallNote', '2 إلى 4 لاعبين — الرهان ينجم بين اثنين برك'));
 
-      // الرهان رامي
-      if (seatCount === 2) {
-        var box = U.el('div', 'wagerBox');
-        box.appendChild(U.el('div', 'wagerTitle', 'الرهان (الحد: ' + MIN_WAGER + ' - ' + U.fmt(MAX_WAGER) + ')'));
-        var inp = U.el('input', 'numInput');
-        inp.type = 'number'; inp.min = MIN_WAGER; inp.max = MAX_WAGER; inp.step = 1;
-        inp.value = 300; inp.dir = 'ltr';
-        box.appendChild(inp);
-        var offerBtn = U.el('button', 'btn primary', 'اعرض رهان');
-        offerBtn.addEventListener('click', function () {
-          var n = parseInt(inp.value, 10);
-          if (!Number.isInteger(n) || n < MIN_WAGER || n > MAX_WAGER) {
-            App.toast('مبلغ غالط — من ' + MIN_WAGER + ' إلى ' + U.fmt(MAX_WAGER), true);
-            return;
-          }
-          Net.send({ type: 'rum:wager_offer', amount: n });
-        });
-        box.appendChild(offerBtn);
-        if (st.offer) {
-          box.appendChild(U.el('div', 'smallNote', 'عرض معلّق من ' + st.offer.byName + ' بـ ' + U.fmt(st.offer.amount) + ' — عندو دقيقة'));
-        }
-        area.appendChild(box);
-      }
+      // ✅ الرهان صار في الصندوق الكبير فوق المقاعد (rumWagerTop)
     }
 
     if (st.status === 'play' && myTurn()) {
@@ -346,7 +324,26 @@ var RumUI = (function () {
     });
   }
 
+  // ✅ صندوق الرهان الكبير فوق المقاعد — مدفوع بالحالة
+  function drawWagerTop() {
+    var host = U.$('rumWagerTop');
+    if (!host) return;
+    U.clearNode(host);
+    if (!st || st.status !== 'wait') return;
+    var seats = st.seats || [];
+    if (seats.length !== 2) return; // الرهان بين لاعبين اثنين برك
+    if (st.you !== 0 && st.you !== 1) return;
+    var opp = seats[(st.you === 0) ? 1 : 0];
+    host.appendChild(U.wagerTop({
+      st: st, seat: true, myId: Net.my.id, opponent: ((opp && opp.name) || 'خصمك'),
+      send: function (o) { Net.send(o); },
+      toast: function (t, bad) { App.toast(t, bad); },
+      min: MIN_WAGER, max: MAX_WAGER, prefix: 'rum:'
+    }));
+  }
+
   function redraw() {
+    drawWagerTop();
     drawSeats();
     drawMelds();
     drawCenter();
@@ -383,24 +380,26 @@ var RumUI = (function () {
   Net.on('rum:state', function (d) {
     st = d;
     if (isOpen) redraw();
-    App.syncWagerModal('rum', d.offer ? d.offer : null);
   });
   Net.on('rum:err', function (d) {
-    App.toast('رامي: ' + (d.text || 'خطأ'), true);
+    // أخطاء السيرفر تاع الرامي أصلًا بالعربية — وإلا رسالة عامة
+    var t = String((d && d.text) || '');
+    if (/^[A-Za-z]/.test(t)) t = 'مشكلة — عاود جرّب';
+    App.toast('رامي: ' + (t || 'مشكلة — عاود جرّب'), true);
   });
   Net.on('rum:note', function (d) {
     App.toast('رامي: ' + (d.text || ''), false);
   });
   Net.on('rum:wager_offer', function (d) {
-    App.toast('عرض رهان من ' + (d.byName || 'خصمك') + ' (' + U.fmt(d.amount) + ' عملة)', false);
-    App.incomingWager('rum', d);
+    App.toast('🔔 ' + (d.byName || 'خصمك') + ' عرض عليك رهان ' + U.fmt(d.amount) + ' عملة — صندوق القبول فوق المقاعد', false);
   });
   Net.on('rum:wager_rejected', function (d) {
-    App.closeWagerModal('rum');
-    App.toast('خصمك رفض الرهان', true);
+    App.toast('خصمك رفض الرهان — رجعتك فلوسك', true);
+  });
+  Net.on('rum:wager_cancelled', function (d) {
+    App.toast((d.byName || 'خصمك') + ' لغا العرض وارجعتلو فلوسو', false);
   });
   Net.on('rum:wager_expired', function (d) {
-    App.closeWagerModal('rum');
     App.toast('انتهى وقت الرهان وارجعت الفلوس', true);
   });
 

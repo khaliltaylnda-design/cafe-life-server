@@ -82,8 +82,8 @@ class Client {
       this.ws.on('error', (e) => reject(e));
     });
   }
-  async wait(type, timeout = 15000, pred) {
-    const t0 = Date.now(); let idx = 0;
+  async wait(type, timeout = 15000, pred, from = 0) {
+    const t0 = Date.now(); let idx = from;
     while (Date.now() - t0 < timeout) {
       for (; idx < this.queue.length; idx++) {
         const d = this.queue[idx];
@@ -371,6 +371,167 @@ function actOnce(c, key, fn) {
   const wCan = await pool.query("SELECT status FROM wagers WHERE id=$1", [cOffer2.wagerId]);
   report('DB wagers: cancelled', wCan.rows[0].status === 'cancelled', 'status=' + wCan.rows[0].status);
   t3.send({ type: 'chess:leave' }); t4.send({ type: 'chess:leave' });
+
+  // ================= [W] دورة الرهان الكاملة (عرض/رفض/إلغاء/مزدوج/refresh/قبول→نشيط) =================
+  console.log('=== [W1] شطرنج: رفض + إلغاء + مزدوج + refresh المستقبِل ===');
+  const bW1 = await coins(['test3', 'test4']);
+  t3.send({ type: 'chess:join', room: 't5chess-' + RUN });
+  await sleep(400);
+  t4.send({ type: 'chess:join', room: 't5chess-' + RUN });
+  await waitState(t4, 'chess:state', s => s.you === 'w' || s.you === 'b', 8000);
+
+  let q1 = t4.queue.length;
+  t3.send({ type: 'chess:wager_offer', amount: 350 });
+  const w1off = await t4.wait('chess:wager_offer', 10000, null, q1);
+  await sleep(500);
+  let sw = t4.last['chess:state'];
+  report('W1: state.offer موجود و wager ماهوش نشيط', sw.offer && sw.offer.wagerId === w1off.wagerId && sw.wager == null, 'offer.amount=' + (sw.offer && sw.offer.amount) + ' wager=' + sw.wager);
+  let cW_mid = await coins(['test3', 'test4']);
+  report('W1: العرض خصم من صاحبه برك', cW_mid.test3 === bW1.test3 - 350 && cW_mid.test4 === bW1.test4, JSON.stringify(cW_mid));
+  let q2 = t3.queue.length;
+  t4.send({ type: 'chess:wager_reject', wagerId: w1off.wagerId });
+  await t3.wait('chess:wager_rejected', 10000, null, q2);
+  await sleep(400);
+  const stClear = await waitState(t4, 'chess:state', s2 => s2.offer == null, 8000);
+  report('W1: بعد الرفض → state.offer تنمشى (الزوز ينجموا يعرضوا من جديد)', stClear.offer == null && stClear.wager == null, 'offer=' + JSON.stringify(stClear.offer));
+  const cRj = await waitCoins(['test3', 'test4'], c => c.test3 === bW1.test3 && c.test4 === bW1.test4, 20000, 'reject refund');
+  report('W1: الرفض رجّع الفلوس لصاحب العرض', cRj.test3 === bW1.test3 && cRj.test4 === bW1.test4, JSON.stringify(cRj));
+
+  const cBeforeDbl = await coins(['test3', 'test4']);
+  t3.send({ type: 'chess:wager_offer', amount: 300 });
+  t4.send({ type: 'chess:wager_offer', amount: 300 });
+  await sleep(1500);
+  const cAfterDbl = await coins(['test3', 'test4']);
+  const dblPending = await pool.query("SELECT COUNT(*)::int AS n FROM wagers WHERE room_id='t5chess-' || $1 AND status='pending'", [RUN]);
+  report('W1: عرض مزدوج → إيسكرو واحد برك', cAfterDbl.test3 + cAfterDbl.test4 === cBeforeDbl.test3 + cBeforeDbl.test4 - 300 && dblPending.rows[0].n === 1, 'pending=' + dblPending.rows[0].n + ' | ' + JSON.stringify(cAfterDbl));
+  const oneSeesOffer = await waitState(t4, 'chess:state', s2 => s2.offer != null, 8000);
+  report('W1: العرض الناجح يتبين في الحالة (state.offer) للطرفين', !!oneSeesOffer.offer && oneSeesOffer.wager == null, 'amount=' + oneSeesOffer.offer.amount);
+  const dblOwnerIs3 = cAfterDbl.test3 < cBeforeDbl.test3;
+  const loserC = dblOwnerIs3 ? t4 : t3;
+  const loserSeesIt = await waitState(loserC, 'chess:state', s2 => s2.offer != null, 8000);
+  report('W1: اللي فشل عرضو يشوف العرض القايم (يتحول للقبول بلا رسالة خطأ)', !!loserSeesIt.offer, 'offer.amount=' + loserSeesIt.offer.amount);
+  const q3 = (dblOwnerIs3 ? t4 : t3).queue.length;
+  (dblOwnerIs3 ? t3 : t4).send({ type: 'chess:wager_cancel', wagerId: oneSeesOffer.offer.wagerId });
+  const cancelMsg = await (dblOwnerIs3 ? t4 : t3).wait('chess:wager_cancelled', 10000, null, q3);
+  const cRef = await waitCoins(['test3', 'test4'], c => c.test3 === cBeforeDbl.test3 && c.test4 === cBeforeDbl.test4, 20000, 'dbl cancel refund');
+  report('W1: إلغاء صاحب العرض رجع الفلوس + رسالة للخصم', !!cancelMsg.wagerId && cRef.test3 === cBeforeDbl.test3 && cRef.test4 === cBeforeDbl.test4, 'wagerId=' + cancelMsg.wagerId);
+
+  let q4 = t4.queue.length;
+  t3.send({ type: 'chess:wager_offer', amount: 320 });
+  const w3off = await t4.wait('chess:wager_offer', 10000, null, q4);
+  t4.close();
+  await sleep(700);
+  let cDuringDisc = await coins(['test3', 'test4']);
+  report('W1: المستقبِل تقطع → العرض مازال محجوز (ماضاعش)', cDuringDisc.test3 === bW1.test3 - 320, 'test3=' + cDuringDisc.test3);
+  await t4.open();
+  t4.send({ type: 'join' });
+  t4.send({ type: 'chess:join', room: 't5chess-' + RUN });
+  const stAfterRefresh = await waitState(t4, 'chess:state', s2 => s2.offer != null, 10000);
+  report('W1: بعد refresh المستقبِل يلقى العرض في الحالة (صندوق القبول يرجع)', stAfterRefresh.offer && stAfterRefresh.offer.wagerId === w3off.wagerId && stAfterRefresh.offer.amount === 320, 'offer=' + JSON.stringify(stAfterRefresh.offer));
+  let q5 = t3.queue.length;
+  t4.send({ type: 'chess:wager_reject', wagerId: w3off.wagerId });
+  await t3.wait('chess:wager_rejected', 10000, null, q5);
+  const cEndW1 = await waitCoins(['test3', 'test4'], c => c.test3 === bW1.test3 && c.test4 === bW1.test4, 20000, 'W1 end');
+  report('W1: رفض بعد refresh → فلوس صاحب العرض رجعت', cEndW1.test3 === bW1.test3 && cEndW1.test4 === bW1.test4, JSON.stringify(cEndW1));
+  t3.send({ type: 'chess:leave' }); t4.send({ type: 'chess:leave' });
+
+  console.log('=== [W2] شطرنج: القبول → نشيط بالحق (wager=300) ===');
+  const bW2 = await coins(['test1', 'test2']);
+  t1.send({ type: 'chess:join', room: 't5bchess-' + RUN });
+  await sleep(400);
+  t2.send({ type: 'chess:join', room: 't5bchess-' + RUN });
+  await waitState(t1, 'chess:state', s => s.you === 'w' || s.you === 'b', 8000);
+  let q6 = t2.queue.length;
+  t1.send({ type: 'chess:wager_offer', amount: 300 });
+  const w2off = await t2.wait('chess:wager_offer', 10000, null, q6);
+  await waitState(t2, 'chess:state', s => s.offer != null && s.offer.wagerId === w2off.wagerId, 8000);
+  t2.send({ type: 'chess:wager_accept', wagerId: w2off.wagerId });
+  const playA = await waitState(t1, 'chess:state', s => s.status === 'play', 10000);
+  const playB = t2.last['chess:state'];
+  report('W2: بعد القبول → status=play + wager=300 (نشيط بالحق) + offer=null للزوز', playA.wager === 300 && playA.offer == null && playB.wager === 300 && playB.offer == null, 't1: wager=' + playA.wager + ' offer=' + JSON.stringify(playA.offer));
+  const cActive = await coins(['test1', 'test2']);
+  report('W2: النشيط خصم من الزوز', cActive.test1 === bW2.test1 - 300 && cActive.test2 === bW2.test2 - 300, JSON.stringify(cActive));
+  t2.send({ type: 'chess:resign' });
+  await waitState(t1, 'chess:state', s => s.status === 'end', 10000);
+  const cSettle2 = await waitCoins(['test1', 'test2'], c => c.test1 === bW2.test1 - 300 + 600, 20000, 'W2 resign settle');
+  report('W2: استسلام بعد القبول → الرابح ياخد البوط', cSettle2.test1 === bW2.test1 - 300 + 600 && cSettle2.test2 === bW2.test2 - 300, JSON.stringify(cSettle2));
+  t1.send({ type: 'chess:leave' }); t2.send({ type: 'chess:leave' });
+
+  console.log('=== [W3] شكبة: رفض + إلغاء + قبول→نشيط ===');
+  const bW3 = await coins(['test3', 'test4']);
+  t3.send({ type: 'shk:join', room: 't11shk-' + RUN });
+  await sleep(400);
+  t4.send({ type: 'shk:join', room: 't11shk-' + RUN });
+  await waitState(t3, 'shk:state', s => s.names.a && s.names.b, 8000);
+  let q7 = t4.queue.length;
+  t3.send({ type: 'shk:wager_offer', amount: 300 });
+  const w3a = await t4.wait('shk:wager_offer', 10000, null, q7);
+  await waitState(t4, 'shk:state', s => s.offer != null, 8000);
+  let sw3 = t4.last['shk:state'];
+  report('W3: شكبة → offer في الحالة و wager ماهوش نشيط', sw3.offer && sw3.wager == null, 'wager=' + sw3.wager);
+  let q8 = t3.queue.length;
+  t4.send({ type: 'shk:wager_reject', wagerId: w3a.wagerId });
+  await t3.wait('shk:wager_rejected', 10000, null, q8);
+  const c3rj = await waitCoins(['test3', 'test4'], c => c.test3 === bW3.test3 && c.test4 === bW3.test4, 15000, 'shk reject');
+  report('W3: شكبة: الرفض رجّع الفلوس', c3rj.test3 === bW3.test3, JSON.stringify(c3rj));
+  let q9 = t4.queue.length;
+  t3.send({ type: 'shk:wager_offer', amount: 320 });
+  const w3b = await t4.wait('shk:wager_offer', 10000, null, q9);
+  let q10 = t4.queue.length;
+  t3.send({ type: 'shk:wager_cancel', wagerId: w3b.wagerId });
+  await t4.wait('shk:wager_cancelled', 10000, null, q10);
+  const c3can = await waitCoins(['test3', 'test4'], c => c.test3 === bW3.test3 && c.test4 === bW3.test4, 15000, 'shk cancel');
+  report('W3: شكبة: إلغاء صاحب العرض → فلوس ترجعت + رسالة للخصم', c3can.test3 === bW3.test3 && c3can.test4 === bW3.test4, JSON.stringify(c3can));
+  let q11 = t4.queue.length;
+  t3.send({ type: 'shk:wager_offer', amount: 300 });
+  const w3c = await t4.wait('shk:wager_offer', 10000, null, q11);
+  t4.send({ type: 'shk:wager_accept', wagerId: w3c.wagerId });
+  const shkPlay = await waitState(t3, 'shk:state', s => s.status === 'play', 10000);
+  const shkPlay4 = t4.last['shk:state'];
+  report('W3: شكبة: بعد القبول → play + wager=300 + offer=null للزوز', shkPlay.wager === 300 && shkPlay.offer == null && shkPlay4.wager === 300 && shkPlay4.offer == null, 'wager=' + shkPlay.wager);
+  t3.send({ type: 'shk:leave' });
+  const shkEndW = await waitState(t4, 'shk:state', s => s.status === 'end', 15000);
+  report('W3: شكبة: خروج في وسط اللعب → الخصم يربح بالتسوية', /resigned/.test(String(shkEndW.forfeit || '')), 'forfeit="' + shkEndW.forfeit + '"');
+  const c3end = await waitCoins(['test3', 'test4'], c => c.test4 === bW3.test4 - 300 + 600, 20000, 'shk W settle');
+  report('W3: شكبة: تسوية الخروج → خصم ربح 600', c3end.test4 === bW3.test4 - 300 + 600 && c3end.test3 === bW3.test3 - 300, JSON.stringify(c3end));
+  t4.send({ type: 'shk:leave' });
+
+  console.log('=== [W4] رامي: رفض + إلغاء + قبول→نشيط ===');
+  const bW4 = await coins(['test1', 'test2']);
+  t1.send({ type: 'rum:join', room: 't7rum-' + RUN });
+  await sleep(400);
+  t2.send({ type: 'rum:join', room: 't7rum-' + RUN });
+  await waitState(t1, 'rum:state', s => s.status === 'wait' && s.seats.length === 2, 8000);
+  let q12 = t2.queue.length;
+  t1.send({ type: 'rum:wager_offer', amount: 300 });
+  const w4a = await t2.wait('rum:wager_offer', 10000, null, q12);
+  await waitState(t2, 'rum:state', s => s.offer != null, 8000);
+  let sw4 = t2.last['rum:state'];
+  report('W4: رامي → offer في الحالة و wager ماهوش نشيط', sw4.offer && sw4.wager == null, 'wager=' + sw4.wager);
+  let q13 = t1.queue.length;
+  t2.send({ type: 'rum:wager_reject', wagerId: w4a.wagerId });
+  await t1.wait('rum:wager_rejected', 10000, null, q13);
+  const c4rj = await waitCoins(['test1', 'test2'], c => c.test1 === bW4.test1 && c.test2 === bW4.test2, 15000, 'rum reject');
+  report('W4: رامي: الرفض رجّع الفلوس', c4rj.test1 === bW4.test1, JSON.stringify(c4rj));
+  let q14 = t2.queue.length;
+  t1.send({ type: 'rum:wager_offer', amount: 320 });
+  const w4b = await t2.wait('rum:wager_offer', 10000, null, q14);
+  let q15 = t2.queue.length;
+  t1.send({ type: 'rum:wager_cancel', wagerId: w4b.wagerId });
+  await t2.wait('rum:wager_cancelled', 10000, null, q15);
+  const c4can = await waitCoins(['test1', 'test2'], c => c.test1 === bW4.test1 && c.test2 === bW4.test2, 15000, 'rum cancel');
+  report('W4: رامي: إلغاء صاحب العرض → فلوس ترجعت + رسالة', c4can.test1 === bW4.test1 && c4can.test2 === bW4.test2, JSON.stringify(c4can));
+  let q16 = t2.queue.length;
+  t1.send({ type: 'rum:wager_offer', amount: 300 });
+  const w4c = await t2.wait('rum:wager_offer', 10000, null, q16);
+  t2.send({ type: 'rum:wager_accept', wagerId: w4c.wagerId });
+  const rumPlay = await waitState(t1, 'rum:state', s => s.status === 'play', 15000);
+  const rumPlay2 = t2.last['rum:state'];
+  report('W4: رامي: بعد القبول → play + wager=300 + offer=null للزوز', rumPlay.wager === 300 && rumPlay.offer == null && rumPlay2.wager === 300 && rumPlay2.offer == null, 'wager=' + rumPlay.wager);
+  t1.send({ type: 'rum:leave' });
+  const c4end = await waitCoins(['test1', 'test2'], c => c.test2 === bW4.test2 - 300 + 600, 25000, 'rum W settle');
+  report('W4: رامي: خروج اللي عرض → خصم يربح بالتسوية', c4end.test2 === bW4.test2 - 300 + 600 && c4end.test1 === bW4.test1 - 300, JSON.stringify(c4end));
+  t2.send({ type: 'rum:leave' });
 
   // ================= [9] nour بعد التعديلات =================
   console.log('=== [9] nour ما تكسرش بعد التعديلات ===');

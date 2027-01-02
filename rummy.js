@@ -115,7 +115,7 @@ module.exports = function ({ send, sockets, players, crypto, createWager, accept
       hand: me.hand, melds: r.melds, disc: r.disc[r.disc.length - 1] || null, stock: r.stock.length,
       min: r.min, turn: r.turn, ph: r.ph, first: r.first, wasOpen: r.wasOpen,
       took: (i === r.turn && r.took) ? r.took.id : null,
-      wager: r.wagerAmount || null, wagerId: r.wagerId || null, wagerSettling: !!r.wagerSettling,
+      wager: (r.wagerAmount && r.wagerActive) ? r.wagerAmount : null, wagerId: r.wagerId || null, wagerSettling: !!r.wagerSettling,   // ✅ wager يتبين كان بعد القبول
       offer: rumPendingOffer(r) ? { wagerId: r.wagerId, amount: r.wagerAmount, by: r.wagerOwner, byName: (players.get(r.wagerOwner) || {}).name || 'لاعب', expiresAt: r.offerExpiresAt || 0 } : null,
       rows: r.rows, buy: r.buyId === me.id, buyName: (r.seats.find(s => s.id === r.buyId) || {}).name || '', buyScore: Math.max(0, ...r.seats.filter(s => s.id !== r.buyId && !s.dead).map(s => s.score)), over: r.over, winner: r.winner, ready: [...r.ready]
     };
@@ -269,7 +269,23 @@ module.exports = function ({ send, sockets, players, crypto, createWager, accept
       rumPush(r);
     } finally { r.wagerCreating = false; }
   }
-  async function rumCounterWager(id, rawWagerId, rawAmount) {
+  // ✅ CAFE-V3: زر إلغاء العرض في الواجهة الجديدة
+  async function rumCancelWager(id, rawWagerId) {
+    const wagerId = validWagerId(rawWagerId); if (!wagerId) return rumErr(id, 'رقم رهان غالط');
+    const r = rumOf(id); if (!r) return;
+    if (r.status !== 'wait') return rumErr(id, 'اللعبة بدات');
+    if (!rumPendingOffer(r) || r.wagerId !== wagerId) return rumErr(id, 'العرض ما عادش موجود');
+    if (id !== r.wagerOwner) return rumErr(id, 'تنجم تلغي عرضك برك');
+    if (r.wagerCreating) return rumErr(id, 'عملية أخرى في الطريق');
+    r.wagerCreating = true;
+    try {
+      const other = r.seats.find(s => s.id !== id);
+      await rumCancelPending(r, `owner_cancel:${id}`);
+      if (other) send(sockets.get(other.id), { type: 'rum:wager_cancelled', wagerId, by: id, byName: (players.get(id) || {}).name || 'لاعب' });
+      rumPush(r);
+    } finally { r.wagerCreating = false; }
+  }
+    async function rumCounterWager(id, rawWagerId, rawAmount) {
     if (typeof createWager !== 'function') return rumErr(id, 'الرهان غير متوفر');
     const wagerId = validWagerId(rawWagerId); if (!wagerId) return rumErr(id, 'رقم رهان غالط');
     const r = rumOf(id); if (!r) return;
@@ -307,7 +323,7 @@ module.exports = function ({ send, sockets, players, crypto, createWager, accept
       if (r.wagerActive && !r.wagerSettled && !r.wagerSettling && r.wagerAmount > 0 && (r.status === 'play' || r.status === 'round')) {
         const opp = r.seats.find(s => s.id !== id && !s.left);
         rumFireSettle(r, { winnerPlayerId: opp ? opp.id : null, loserPlayerId: id, roomKey: wagerKey(r), amount: r.wagerAmount }, 'leave_during_game');
-      } else if (r.status === 'wait' && rumPendingOffer(r)) {
+      } else if (r.status === 'wait' && rumPendingOffer(r) && r.wagerOwner === id) {   // ✅ CAFE-V3: كان صاحب العرض يخرج
         rumCancelPending(r, `player_left_waiting:${id}`).catch(e => console.error('[RUM] cancel on leave failed:', e && e.message));
       }
     }
@@ -543,6 +559,7 @@ module.exports = function ({ send, sockets, players, crypto, createWager, accept
         case 'rum:wager_accept':  rumAsync(rumAcceptWager)(id, d.wagerId); break;
         case 'rum:wager_reject':  rumAsync(rumRejectWager)(id, d.wagerId); break;
         case 'rum:wager_counter': rumAsync(rumCounterWager)(id, d.wagerId, d.amount); break;
+        case 'rum:wager_cancel':  rumAsync(rumCancelWager)(id, d.wagerId); break;
       }
     },
     leave: rumLeaveW,
