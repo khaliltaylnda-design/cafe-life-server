@@ -424,9 +424,21 @@ registerAgentRoutes(app, {
 // ============================================================================
 // 9b. STATIC FRONTEND — serve frontend/index.html + assets
 // ============================================================================
+// ✅ CAFE-V5: سياسة الكاش — index.html ديما fresh (no-cache) باش التحديث يبان فوراً،
+// والـ JS/CSS يتكاشيو بقوة مع رقم نسخة ?v= في index.html (يتتبدل مع كل deploy)
 const FRONTEND_DIR = path.join(__dirname, 'frontend');
-app.use(express.static(FRONTEND_DIR, { index: false, maxAge: '10m' }));
-app.get('/', (_req, res) => res.sendFile(path.join(FRONTEND_DIR, 'index.html')));
+app.use(express.static(FRONTEND_DIR, {
+  index: false,
+  etag: true,
+  setHeaders: function (res, filePath) {
+    if (filePath.endsWith('index.html')) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    } else if (/\.(js|css|png|jpg|svg)$/.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=14400, stale-while-revalidate=600');
+    }
+  }
+}));
+app.get('/', (_req, res) => { res.setHeader('Cache-Control', 'no-cache, must-revalidate'); res.sendFile(path.join(FRONTEND_DIR, 'index.html')); });
 
 // ============================================================================
 // 10. GAME MODULES
