@@ -94,12 +94,16 @@ var Cafe = (function () {
   }
 
   var SHIRT_COLORS = [0xe74c3c, 0x27503b, 0x3c5a7a, 0x7a3c5a, 0xa05a2a, 0x0f6d5c, 0x6d5a0f, 0xe67e22, 0x2c3e50, 0x8e44ad];
+  var SKIN_TONES = [0xf2cba4, 0xdca86f, 0xb97f52, 0x8d5c3a]; // بشرة مختلفة
 
   function styleOf(id) {
     var h = hashStr(id || 'x');
     return {
       tint: SHIRT_COLORS[h % SHIRT_COLORS.length],
-      visor: (h >> 15) % 4 === 0
+      skin: SKIN_TONES[(h >> 3) % SKIN_TONES.length],
+      visor: (h >> 15) % 4 === 0,
+      // ✅ scale فرق خفيف باش الناس ما يبقاوش كلهم نفس الحجم
+      height: 1.68 + ((h >> 9) % 7) * 0.02
     };
   }
 
@@ -142,12 +146,23 @@ var Cafe = (function () {
         }
       }
     });
-
     var bbox = new THREE.Box3().setFromObject(clone);
     var height = bbox.max.y - bbox.min.y;
-    var scal = 1.75 / Math.max(height, 0.001);
+    var scal = st.height / Math.max(height, 0.001);
     clone.scale.setScalar(Math.max(0.4, scal));
     clone.position.y = -bbox.min.y * scal;
+
+    // ✅ شعر مختلف لكل لاعب (كرة مدببة فوق الراس بلون من id) — بعد ال scale باش تبقى محكمة
+    var hairColors = [0x1a1a1a, 0x3d2b1a, 0x8b4513, 0xd2b48c, 0x696969];
+    var hairC = hairColors[(hashStr(id + 'hair') % hairColors.length)];
+    var hairTop = bbox.max.y * scal;
+    var hairMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 10, 8),
+      new THREE.MeshLambertMaterial({ color: hairC })
+    );
+    hairMesh.scale.set(1, 0.62, 1);
+    hairMesh.position.set(0, st.visor ? 1.62 : hairTop - 0.02, 0.03);
+    clone.add(hairMesh);
 
     var mixer = new THREE.AnimationMixer(clone);
     var clips = {};
@@ -179,7 +194,8 @@ var Cafe = (function () {
     if (!ch.mixer || !ch.clips) return;
     var next = ch.clips[name];
     if (!next || ch.cur === next) return;
-    if (ch.cur) ch.cur.crossFadeTo(next, 0.25, true);
+    if (ch.cur) ch.cur.crossFadeTo(next, 0.18, true);
+    next.reset();
     next.play();
     ch.cur = next;
   }
@@ -741,9 +757,11 @@ var Cafe = (function () {
       me.ry = Math.atan2(0, -10.05 - c.z);
     }
     if (me.char && me.char.group) {
-      me.char.group.position.set(me.x, -0.35, me.z);
+      me.char.group.position.set(me.x, -0.42, me.z);
       me.char.group.rotation.y = me.ry;
+      // ✅ كي يقعد نبدلو timeScale للـ idle باش يبدا "يجلس рублей" (calm breathing)
       switchAnim(me.char, 'idle');
+      if (me.char.cur && me.char.clips && me.char.cur === me.char.clips.idle) me.char.cur.timeScale = 0.7;
     }
     forceSend();
     if (typeof App !== 'undefined' && App.onSeatedChange) App.onSeatedChange(true);
@@ -882,12 +900,27 @@ var Cafe = (function () {
     if (ch.group) {
       ch.group.position.x = me.x;
       ch.group.position.z = me.z;
-      ch.group.position.y = me.seated ? -0.35 : 0;
-      ch.group.rotation.y = me.ry;
+      ch.group.position.y = me.seated ? -0.42 : 0;
+      // ✅ دوران سلس (lerp) باش يبدا "يتلف" كيما إنسان — موش snap
+      var targetRy = me.ry;
+      var curRy = ch.group.rotation.y;
+      var diff = targetRy - curRy;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      var turnSpeed = Math.min(1, dt * 12);
+      ch.group.rotation.y = curRy + diff * turnSpeed;
     }
     if (ch.mixer) {
-      if (me.moving && !me.seated) switchAnim(ch, 'walk');
-      else switchAnim(ch, 'idle');
+      if (me.moving && !me.seated) {
+        // ✅ سرعة الأنيميشن تتناسب مع سرعة المشي (4.6 m/s ≈ timeScale 1.15)
+        switchAnim(ch, 'walk');
+        if (ch.cur && ch.clips && ch.cur === ch.clips.walk) ch.cur.timeScale = 1.15;
+      } else {
+        if (ch.cur && ch.clips && ch.cur === ch.clips.walk) ch.cur.timeScale = 1.0;
+        switchAnim(ch, 'idle');
+        // ✅ Idle breathing subtle: slow down idle slightly
+        if (ch.cur && ch.clips && ch.cur === ch.clips.idle) ch.cur.timeScale = 0.85;
+      }
       ch.mixer.update(clockDt);
     }
 
@@ -905,11 +938,23 @@ var Cafe = (function () {
       ch2.pry += (p.ry - ch2.pry) * k;
       ch2.group.position.x = nx;
       ch2.group.position.z = nz;
-      ch2.group.position.y = p.s ? -0.35 : 0;
-      ch2.group.rotation.y = ch2.pry;
+      ch2.group.position.y = p.s ? -0.42 : 0;
+      // ✅ دوران سلس للآخرين برضو
+      var tRy = p.ry;
+      var cRy = ch2.group.rotation.y;
+      var df = tRy - cRy;
+      while (df > Math.PI) df -= Math.PI * 2;
+      while (df < -Math.PI) df += Math.PI * 2;
+      ch2.group.rotation.y = cRy + df * Math.min(1, dt * 12);
       if (ch2.mixer) {
-        if (isMoving && !p.s) switchAnim(ch2, 'walk');
-        else switchAnim(ch2, 'idle');
+        if (isMoving && !p.s) {
+          switchAnim(ch2, 'walk');
+          if (ch2.cur && ch2.clips && ch2.cur === ch2.clips.walk) ch2.cur.timeScale = 1.15;
+        } else {
+          if (ch2.cur && ch2.clips && ch2.cur === ch2.clips.walk) ch2.cur.timeScale = 1.0;
+          switchAnim(ch2, 'idle');
+          if (ch2.cur && ch2.clips && ch2.cur === ch2.clips.idle) ch2.cur.timeScale = 0.85;
+        }
         ch2.mixer.update(clockDt);
       }
     });
