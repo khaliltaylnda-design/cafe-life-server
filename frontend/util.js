@@ -59,21 +59,7 @@ var U = (function () {
   }
 
   // ============ ✅ WAGER-TOP — صندوق الرهان الكبير (موحّد للألعاب الثلاثة) ============
-  // o = {
-  //   st         : حالة الغرفة من السيرفر {status, offer{wagerId,amount,by,byName}}
-  //   seat       : true إذا اللاعب جالس في الطاولة (ينجم يرهن)
-  //   myId       : Net.my.id باش نعرفو شكون صاحب العرض
-  //   opponent   : اسم الخصم (للعرض "تستنى في فلان")
-  //   send       : function(payload) — يرسل للسيرفر (Net.send)
-  //   toast      : function(text, bad) — رسائل للمستخدم
-  //   min, max   : حدود الرهان (300 / 100000)
-  //   prefix     : 'chess:' | 'shk:' | 'rum:'
-  // }
-  // القرارات كلها من الحالة (state-driven):
-  //   - عرض معلّق من خصمك → صندوق كبير: "فلان عرض عليك رهان N" + زرين اقبل/ارفض
-  //   - عرضك انت معلّق → "تستنى في فلان" + زر إلغاء العرض
-  //   - ما فماش عرض → خانة المبلغ + زر اعرض رهان
-  //   - قبل/بعد wait → ما يبانش شي (الرهان النشيط يتبين في info برك بعد القبول)
+  // o = { st, seat, myId, opponent, send, toast, min, max, prefix }
   function wagerTop(o) {
     var st = o.st;
     var root = el('div');
@@ -87,7 +73,6 @@ var U = (function () {
       var mine = (offer.by === o.myId) || (offer.mine === true);
 
       if (mine) {
-        // ---- نتا اللي عرضت: تستنى + زر إلغاء ----
         var boxMine = el('div', 'wTopBox mine');
         boxMine.appendChild(el('div', 'wTopTitle', '⏳ تستنى في ' + (o.opponent || 'خصمك') + ' يقبل رهان ' + fmt(amount) + ' عملة'));
         boxMine.appendChild(el('div', 'wTopSub', 'الفلوس محجوزة — تنجم تلغي العرض وترجعلك'));
@@ -99,7 +84,6 @@ var U = (function () {
         boxMine.appendChild(cancelBtn);
         root.appendChild(boxMine);
       } else {
-        // ---- خصمك عرض: زرين كبار اقبل / ارفض ----
         var boxIn = el('div', 'wTopBox incoming');
         boxIn.appendChild(el('div', 'wTopTitle', '⏳ ' + (offer.byName || 'خصمك') + ' عرض عليك رهان ' + fmt(amount) + ' عملة'));
         boxIn.appendChild(el('div', 'wTopSub', 'إذا قبلت يتخصم من الزوز واللي يربح ياخد الضعف — عندك دقيقة'));
@@ -120,7 +104,6 @@ var U = (function () {
         root.appendChild(boxIn);
       }
     } else {
-      // ---- ما فماش عرض معلّق → خانة المبلغ + زر اعرض رهان ----
       var boxOffer = el('div', 'wTopBox offer');
       boxOffer.appendChild(el('div', 'wTopTitle', '⚽ اعرض رهان على ' + (o.opponent || 'خصمك')));
       var rowB = el('div', 'wTopRow');
@@ -145,9 +128,104 @@ var U = (function () {
     return root;
   }
 
+  // ============ ✅ PLAY-CARD — أوراق لعب احترافية حقيقية ============
+  // مواضع الـ pips في قلب الورقة (٪) — [x, y] — كيما الورقة الحقيقية
+  var PIPS = {
+    2:  [[50, 16], [50, 84]],
+    3:  [[50, 16], [50, 50], [50, 84]],
+    4:  [[26, 16], [74, 16], [26, 84], [74, 84]],
+    5:  [[26, 16], [74, 16], [50, 50], [26, 84], [74, 84]],
+    6:  [[26, 16], [74, 16], [26, 50], [74, 50], [26, 84], [74, 84]],
+    7:  [[26, 16], [74, 16], [50, 33], [26, 50], [74, 50], [26, 84], [74, 84]],
+    8:  [[26, 16], [74, 16], [50, 33], [26, 50], [74, 50], [50, 67], [26, 84], [74, 84]],
+    9:  [[26, 14], [74, 14], [26, 37], [74, 37], [50, 50], [26, 63], [74, 63], [26, 86], [74, 86]],
+    10: [[26, 14], [74, 14], [50, 27], [26, 37], [74, 37], [26, 63], [74, 63], [50, 73], [26, 86], [74, 86]]
+  };
+  // وجوه الأوراق المصورة — فارس ♞ / ملكة ♛ / ملك ♚
+  var FACES = { J: '♞', Q: '♛', K: '♚' };
+
+  function mkPip(sym, x, y, flip) {
+    var p = el('div', 'cPip' + (flip ? ' flip' : ''));
+    p.textContent = sym;
+    p.style.left = x + '%';
+    p.style.top = y + '%';
+    return p;
+  }
+
+  // cfg = { rank, suitSym, suitCls, cls, label, back, joker }
+  //   rank: 'A' | '2'..'10' | 'J' | 'Q' | 'K'   (نفس القيم — ما تبدلتش)
+  //   suitSym: '♠' | '♥' | '♦' | '♣'            (نفس الرموز — ما تبدلتش)
+  function playCard(cfg) {
+    cfg = cfg || {};
+    var cls = (cfg.cls ? ' ' + cfg.cls : '');
+
+    // ---- ظهر الورقة المزخرف ----
+    if (cfg.back) {
+      var b = el('div', 'card back' + cls);
+      var bx = el('div', 'cBack');
+      bx.appendChild(el('div', 'cBackOrn', '✦'));
+      b.appendChild(bx);
+      if (cfg.label) b.appendChild(el('div', 'cardTag', cfg.label));
+      return b;
+    }
+
+    // ---- الجوكر ----
+    if (cfg.joker) {
+      var j = el('div', 'card cjoker' + cls);
+      var jn = el('div', 'cJoker');
+      jn.appendChild(el('div', 'cJokerStar', '★'));
+      jn.appendChild(el('div', 'cJokerTxt', 'JOKER'));
+      j.appendChild(jn);
+      j.appendChild(el('div', 'cCorner tl', '★'));
+      var cornerBRj = el('div', 'cCorner br', '★');
+      j.appendChild(cornerBRj);
+      if (cfg.label) j.appendChild(el('div', 'cardTag', cfg.label));
+      return j;
+    }
+
+    var rank = String(cfg.rank || '');
+    var sym = cfg.suitSym || '';
+    var card = el('div', 'card ' + (cfg.suitCls || '') + cls);
+
+    // ---- الزوايا: الرقم + الرمز (فوق-يمين و تحت-يسار مدور 180°) ----
+    var tl = el('div', 'cCorner tl');
+    tl.appendChild(el('div', 'cRank', rank));
+    tl.appendChild(el('div', 'cSm', sym));
+    card.appendChild(tl);
+    var br = el('div', 'cCorner br');
+    br.appendChild(el('div', 'cRank', rank));
+    br.appendChild(el('div', 'cSm', sym));
+    card.appendChild(br);
+
+    // ---- القلب ----
+    var n = parseInt(rank, 10);
+    if (rank === 'A') {
+      // الآس: رمز كبير في القلب
+      var big = el('div', 'cPip big');
+      big.textContent = sym;
+      card.appendChild(big);
+    } else if (FACES[rank]) {
+      // أوراق مصورة: فارس/ملكة/ملك — مرسومين بوضوح
+      var face = el('div', 'cFace');
+      face.appendChild(el('div', 'cFaceTop', sym));
+      face.appendChild(el('div', 'cFaceChar', FACES[rank]));
+      face.appendChild(el('div', 'cFaceBot', sym));
+      card.appendChild(face);
+    } else if (n >= 2 && n <= 10 && PIPS[n]) {
+      // أرقام: نفس مواضع الورقة الحقيقية
+      PIPS[n].forEach(function (pos) {
+        card.appendChild(mkPip(sym, pos[0], pos[1], pos[1] > 50));
+      });
+    }
+
+    if (cfg.label) card.appendChild(el('div', 'cardTag', cfg.label));
+    return card;
+  }
+
   return {
     $: $, el: el, clearNode: clearNode, fmt: fmt, fmtClock: fmtClock,
     clamp: clamp, when: when, cleanChat: cleanChat, toggle: toggle,
-    wagerTop: wagerTop
+    wagerTop: wagerTop,
+    playCard: playCard
   };
 })();

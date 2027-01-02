@@ -34,17 +34,20 @@ var RumUI = (function () {
   function cardNode(card, opts) {
     opts = opts || {};
     var d;
-    if (!card) { d = U.el('div', 'card emptyCard', '—'); return d; }
+    if (!card) { d = U.el('div', 'card emptyCard'); return d; }
     var isJoker = !card.r;
     if (isJoker) {
-      d = U.el('div', 'card joker' + (opts.cls ? ' ' + opts.cls : ''));
-      d.appendChild(U.el('div', 'cardNum', '🃏'));
-      d.appendChild(U.el('div', 'cardSym', ''));
+      // ✅ CAFE-V4: جوكر احترافي
+      d = U.playCard({ joker: true, cls: opts.cls || '' });
     } else {
       var suit = SUITS[card.s] || SUITS[0];
-      d = U.el('div', 'card ' + suit.cls + (opts.cls ? ' ' + opts.cls : ''));
-      d.appendChild(U.el('div', 'cardNum', RANKS[card.r] || String(card.r)));
-      d.appendChild(U.el('div', 'cardSym', suit.sym));
+      // ✅ CAFE-V4: ورقة احترافية حقيقية — زوايا + pips/أوجه مصورة
+      d = U.playCard({
+        rank: RANKS[card.r] || String(card.r),
+        suitSym: suit.sym,
+        suitCls: suit.cls,
+        cls: opts.cls || ''
+      });
     }
     d.dataset.cid = String(card.id);
     if (opts.click) d.addEventListener('click', function () { opts.click(card); });
@@ -126,6 +129,15 @@ var RumUI = (function () {
     if (!st) return;
     var stockBox = U.el('div', 'stockBox');
     stockBox.appendChild(U.el('div', 'stockTop', 'الكوّة'));
+    // ✅ CAFE-V4: ظهر الورقة المزخرف كيما الحقيقي (كوّة ممدودة)
+    var stockVisual = U.el('div', 'stockVisual');
+    var sv1 = U.playCard({ back: true, cls: 'backB1' });
+    var sv2 = U.playCard({ back: true, cls: 'backB2' });
+    var sv3 = U.playCard({ back: true, cls: 'backB3' });
+    stockVisual.appendChild(sv1);
+    stockVisual.appendChild(sv2);
+    stockVisual.appendChild(sv3);
+    stockBox.appendChild(stockVisual);
     stockBox.appendChild(U.el('div', 'stockCount', String(st.stock || 0)));
     area.appendChild(stockBox);
     var discBox = U.el('div', 'stockBox');
@@ -135,7 +147,7 @@ var RumUI = (function () {
         cls: (st.took && st.took === st.disc.id) ? 'tookCard' : ''
       }));
     } else {
-      discBox.appendChild(U.el('div', 'card emptyCard', 'خاوية'));
+      discBox.appendChild(U.el('div', 'card emptyCard'));
     }
     area.appendChild(discBox);
     var minBox = U.el('div', 'minBox');

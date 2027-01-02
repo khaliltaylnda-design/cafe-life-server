@@ -23,11 +23,15 @@ var ShkUI = (function () {
     opts = opts || {};
     var suit = SUITS[code[0]] || SUITS.d;
     var num = code.slice(1);
-    var d = U.el('div', 'card ' + suit.cls + (opts.cls ? ' ' + opts.cls : ''));
+    // ✅ CAFE-V4: ورقة احترافية حقيقية — زوايا + مواضع pips كيما الورقة الصحيحة
+    var d = U.playCard({
+      rank: num === '1' ? 'A' : num,
+      suitSym: suit.sym,
+      suitCls: suit.cls,
+      cls: opts.cls || '',
+      label: opts.label || ''
+    });
     d.dataset.card = code;
-    d.appendChild(U.el('div', 'cardNum', num === '1' ? 'A' : num));
-    d.appendChild(U.el('div', 'cardSym', suit.sym));
-    if (opts.label) d.appendChild(U.el('div', 'cardTag', opts.label));
     if (opts.click) d.addEventListener('click', function (e) { opts.click(e, d); });
     return d;
   }
