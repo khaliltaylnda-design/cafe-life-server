@@ -6,15 +6,24 @@
 
 var Cafe = (function () {
   var TABLES = [
-    [-20, 13], [-12, 13], [-4, 13], [4, 13], [12, 13], [20, 13],
-    [22, -6], [22, 0], [22, 6],
-    [-22, -6], [-22, 0], [-22, 6],
-    [-14, 4.5], [-8, 4.5], [8, 4.5], [14, 4.5], [-8, -3], [8, -3]
+    // ===== منطقة الشطرنج — الشمال الغربي (طاولات رخام فيتيسة كبيرة) =====
+    [-26, 14], [-19, 14], [-12, 14], [-26, 19], [-19, 19], [-12, 19],
+    // ===== منطقة الشكبة — الغرب =====
+    [-34, -4], [-28, -4], [-28, 2], [-34, 2],
+    // ===== منطقة الرامي — الشرق =====
+    [26, -4], [32, -4], [26, 2], [32, 2],
+    // ===== VIP لوونج — الشمال الشرقي (طاولات كبيرة زجاج) =====
+    [18, 19], [26, 19], [34, 19],
+    // ===== البلاصة العامة — الوسط (طاولات دائرية خشب فاخر) =====
+    [-10, 4.5], [-4, 4.5], [4, 4.5], [10, 4.5],
+    [-10, -3], [-4, -3], [4, -3], [10, -3],
+    // ===== ركن الكنبايات — الجنوب الشرقي (طاولات قهوة واطية) =====
+    [18, -7], [24, -7], [30, -7]
   ];
   var OFFS = [[0, 1.7], [0, -1.7], [1.7, 0], [-1.7, 0]];
-  var STOOL_X = [-23, -20, -17, -14, -11, -8];
+  var STOOL_X = [-30, -26, -22, -18, -14, -10, -6];
   var STOOL_Z = -8.8;
-  var BAR = { x1: -24.5, x2: -5.5, z1: -10.7, z2: -9.5 };
+  var BAR = { x1: -32, x2: -4, z1: -10.7, z2: -9.5 };
 
   var CHAIRS = [];
   TABLES.forEach(function (t, ti) {
@@ -26,7 +35,7 @@ var Cafe = (function () {
     CHAIRS.push({ key: 'bar,' + x, tableIdx: -1, x: x, z: STOOL_Z });
   });
 
-  var BOUND = { minX: -26.5, maxX: 26.5, minZ: -10.3, maxZ: 16.3 };
+  var BOUND = { minX: -38, maxX: 38, minZ: -11, maxZ: 22 }; // expanded v4
   var SIT_DIST = 1.25;
   var SPEED = 4.6;
 
@@ -249,7 +258,7 @@ var Cafe = (function () {
     }
     var t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(10, 5);
+    t.repeat.set(14, 8);
     return t;
   }
 
@@ -302,11 +311,11 @@ var Cafe = (function () {
 
   function buildWorld() {
     var floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(55, 28),
+      new THREE.PlaneGeometry(80, 42),
       new THREE.MeshStandardMaterial({ map: marbleTexture(), roughness: 0.3, metalness: 0.1 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, 3);
+    floor.position.set(0, 0, 5);
     floor.receiveShadow = true;
     scene.add(floor);
 
@@ -337,15 +346,15 @@ var Cafe = (function () {
       crown.position.set(x, WALL_H - 0.06, z);
       scene.add(crown);
     }
-    wall(24.5, 0.35, -14.75, -11, 8);
-    wall(24.5, 0.35, 14.75, -11, 8);
-    wall(55, 0.35, 0, 17, 18);
-    wall(0.35, 28, -27, 3, 9);
-    wall(0.35, 28, 27, 3, 9);
+    wall(27, 0.35, -18.5, -11, 9);
+    wall(27, 0.35, 18.5, -11, 9);
+    wall(80, 0.35, 0, 23, 26);
+    wall(0.35, 34, -38, 5, 11);
+    wall(0.35, 34, 38, 5, 11);
 
-    for (var cb = -20; cb <= 20; cb += 8) {
+    for (var cb = -32; cb <= 32; cb += 8) {
       var beam = new THREE.Mesh(
-        new THREE.BoxGeometry(54, 0.3, 0.5),
+        new THREE.BoxGeometry(76, 0.3, 0.5),
         new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.8 })
       );
       beam.position.set(0, WALL_H - 0.15, cb);
@@ -437,7 +446,7 @@ var Cafe = (function () {
       emissive: new THREE.Color(0xffc060),
       emissiveIntensity: 0.8
     });
-    [[-15, 2], [15, 2], [0, 12], [-20, 10], [20, 10], [0, -5]].forEach(function (pos) {
+    [[-19, 16], [-12, 16], [22, 16], [-31, -1], [-31, 5], [29, -1], [29, 5], [0, 8], [-16, -5], [16, -5], [24, 20], [0, -7]].forEach(function (pos) {
       var chG = new THREE.Group();
       var ring = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.03, 8, 20), ornMat);
       ring.rotation.x = Math.PI / 2;
@@ -462,12 +471,14 @@ var Cafe = (function () {
     dir.castShadow = true;
     dir.shadow.mapSize.width = 1024;
     dir.shadow.mapSize.height = 1024;
-    dir.shadow.camera.left = -30; dir.shadow.camera.right = 30;
-    dir.shadow.camera.top = 20; dir.shadow.camera.bottom = -10;
+    dir.shadow.camera.left = -42; dir.shadow.camera.right = 42;
+    dir.shadow.camera.top = 26; dir.shadow.camera.bottom = -13;
     dir.shadow.camera.far = 40;
     dir.shadow.bias = -0.002;
     scene.add(dir);
-    [[0, 2.6, 13], [22, 2.6, 0], [-22, 2.6, 0], [0, 2.6, 2]].forEach(function (p) {
+    [[-19, 2.6, 16], [-12, 2.6, 19], [0, 2.6, 19], [22, 2.6, 17],
+     [-31, 2.6, 0], [-31, 2.6, 4], [29, 2.6, 0], [29, 2.6, 4],
+     [0, 2.6, 1], [14, 2.6, -7], [24, 2.6, -7], [8, 2.6, 9]].forEach(function (p) {
       var l = new THREE.PointLight(0xffd28a, 0.5, 18);
       l.position.set(p[0], p[1], p[2]);
       scene.add(l);
@@ -483,9 +494,12 @@ var Cafe = (function () {
     var E = new THREE.Euler();
     var V = new THREE.Vector3(1, 1, 1);
 
-    var topIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.95, 0.95, 0.09, 20), tableTopM, nT);
-    var legIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.1, 0.68, 10), brassM, nT);
-    var rimIM = new THREE.InstancedMesh(new THREE.TorusGeometry(0.96, 0.02, 6, 24), brassM, nT);
+    // ✅ v4: طاولات فخمة أكبر — سطح 1.15m + تاج نحاسي + قاعدة رخام
+    var topIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.12, 1.12, 0.1, 22), tableTopM, nT);
+    var legIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.13, 0.66, 10), brassM, nT);
+    var rimIM = new THREE.InstancedMesh(new THREE.TorusGeometry(1.13, 0.035, 8, 26), brassM, nT);
+    var baseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.36, 0.08, 12), tableTopM, nT);
+    var glintIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.1, 1.1, 0.02, 22), brassM, nT);
     var seatIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.3, 0.09, 10), velvetM, nC);
     var backIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, 0.5, 0.06), velvetM, nC);
     var chairLegIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.05, 0.4, 6), brassM, nC);
@@ -497,8 +511,13 @@ var Cafe = (function () {
       M.compose(V.set(t[0], 0.38, t[1]), Q, V);
       legIM.setMatrixAt(ti, M);
       Q.setFromEuler(E.set(Math.PI / 2, 0, 0));
-      M.compose(V.set(t[0], 0.805, t[1]), Q, V);
+      M.compose(V.set(t[0], 0.815, t[1]), Q, V);
       rimIM.setMatrixAt(ti, M);
+      Q.identity();
+      M.compose(V.set(t[0], 0.04, t[1]), Q, V);
+      baseIM.setMatrixAt(ti, M);
+      M.compose(V.set(t[0], 0.715, t[1]), Q, V);
+      glintIM.setMatrixAt(ti, M);
       OFFS.forEach(function (o) {
         var cx = t[0] + o[0], cz = t[1] + o[1];
         var ang = Math.atan2(t[0] - cx, t[1] - cz);
@@ -512,7 +531,7 @@ var Cafe = (function () {
         ci++;
       });
     });
-    [topIM, legIM, rimIM, seatIM, backIM, chairLegIM].forEach(function (im) {
+    [topIM, legIM, rimIM, baseIM, glintIM, seatIM, backIM, chairLegIM].forEach(function (im) {
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = true;
       scene.add(im);
@@ -527,7 +546,7 @@ var Cafe = (function () {
       [0x4a6a9a, 0x4a6a9a, 0x4a6a9a, 0x4a6a9a, 0x7a5a35, 0x7a5a35]
     ];
     var rugIM = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(2.2, 28),
+      new THREE.CircleGeometry(2.55, 30),
       new THREE.MeshStandardMaterial({ roughness: 0.9 }), nT
     );
     TABLES.forEach(function (t, ti) {
@@ -560,18 +579,21 @@ var Cafe = (function () {
     stoolCushIM.instanceMatrix.needsUpdate = true;
     scene.add(stoolBaseIM); scene.add(stoolCushIM);
 
-    addZoneSign('♟️ الشطرنج', '#f5c462', 0, 3.2, 15.4);
-    addZoneSign('🎴 الرامي', '#3c7a5c', 25.2, 3.2, 0);
-    addZoneSign('🃏 الشكبة', '#a03c46', -25.2, 3.2, 0);
-    addZoneSign('☕ Lounge', '#ffca58', 0, 3.2, 5.5);
+    addZoneSign('♟️ الشطرنج', '#f5c462', -19, 3.2, 21.5);
+    addZoneSign('🎴 الرامي', '#3c7a5c', 29, 3.2, 5);
+    addZoneSign('🃏 الشكبة', '#a03c46', -31, 3.2, 5);
+    addZoneSign('👑 VIP', '#ffca58', 26, 3.2, 21.5);
+    addZoneSign('☕ البلاصة العامة', '#ffca58', 0, 3.2, 7);
+    addZoneSign('🛋️ الكنبايات', '#3c5a7a', 20, 3.2, -4);
 
     // Plants
     var potM = new THREE.MeshStandardMaterial({ color: 0x8c4a2a, roughness: 0.8 });
     var leafM = new THREE.MeshStandardMaterial({ color: 0x2f6d3f, roughness: 0.7 });
     var plants = [
-      [-25.5, 15.8], [25.5, 15.8], [-25.5, -9.2], [25.5, -9.2],
-      [-3.8, 8.5], [3.8, 8.5], [-18, 15.5], [18, 15.5],
-      [24.5, 10.8], [-24.5, 10.8], [12, -9.0], [-12, -9.0]
+      [-36.5, 20], [36.5, 20], [-36.5, -9.5], [36.5, -9.5],
+      [-7, 10.5], [7, 10.5], [-23, 21.5], [0, 21.5], [23, 21.5],
+      [-36.5, 9], [36.5, 9], [14, -9.5], [-14, -9.5],
+      [-36.5, 14], [36.5, 14], [8, 14], [-8, 14]
     ];
     plants.forEach(function (p) {
       var pot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 0.45, 10), potM);
@@ -586,6 +608,37 @@ var Cafe = (function () {
         scene.add(leaf);
       }
     });
+
+    // ✅ v4: كنبايات فاخرة في ركن الكنبايات (جنوب شرق) + VIP
+    var sofaM = new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.95 });
+    var sofaWoodM = new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.7 });
+    function sofa(x, z, ry) {
+      var g = new THREE.Group();
+      var seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.95), sofaM);
+      seat.position.y = 0.35;
+      g.add(seat);
+      var back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.75, 0.28), sofaM);
+      back.position.set(0, 0.72, -0.4);
+      g.add(back);
+      var armL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.62, 0.95), sofaWoodM);
+      armL.position.set(-1.28, 0.42, 0);
+      g.add(armL);
+      var armR = armL.clone();
+      armR.position.x = 1.28;
+      g.add(armR);
+      var legL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), sofaWoodM);
+      legL.position.set(-1, 0.08, 0.3); g.add(legL);
+      var legR = legL.clone(); legR.position.x = 1; g.add(legR);
+      g.position.set(x, 0, z);
+      g.rotation.y = ry;
+      g.traverse(function (c) { if (c.isMesh) c.castShadow = true; });
+      scene.add(g);
+    }
+    // ركن الكنبايات (جنوب شرق) — حول الطاولات الواطية
+    sofa(18, -8.9, 0); sofa(24, -8.9, 0); sofa(30, -8.9, 0);
+    sofa(15.2, -5.2, Math.PI / 2); // مواجهة الشرقي
+    // VIP lounge
+    sofa(16.5, 20.8, Math.PI); sofa(24.5, 20.8, Math.PI); sofa(32.5, 20.8, Math.PI);
 
     // Wall art
     var artColors = [0x8c2f39, 0x27503b, 0x3c5a7a, 0x7a5a35, 0x5a2a8c];
@@ -622,8 +675,8 @@ var Cafe = (function () {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x120c08, 24, 60);
-    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 160);
+    scene.fog = new THREE.Fog(0x120c08, 34, 85);
+    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
 
     buildWorld();
     running = true;
@@ -822,7 +875,7 @@ var Cafe = (function () {
   function resolveCollision(target) {
     var R = 0.35;
     for (var i = 0; i < TABLES.length; i++) {
-      var fix = collideCircle(TABLES[i][0], TABLES[i][1], 1.12 + R, target.x, target.z);
+      var fix = collideCircle(TABLES[i][0], TABLES[i][1], 1.29 + R, target.x, target.z);
       if (fix) { target.x = fix.x; target.z = fix.z; }
     }
     for (var s = 0; s < STOOL_X.length; s++) {
