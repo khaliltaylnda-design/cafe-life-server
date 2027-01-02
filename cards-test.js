@@ -75,10 +75,10 @@ check('الآس: زوايا فيها A', els(ace, 'cRank')[0].textContent === 'A
 // ===== الملك/الملكة/الفارس — أوجه مصورة واضحة =====
 const K = U.playCard({ rank: 'K', suitSym: '♠', suitCls: 'ss' });
 const faceK = els(K, 'cFace');
-check('الملك K: وجه مصور كيما الورقة الحقيقية', faceK.length === 1 && els(K, 'cFaceChar')[0].textContent === '♚');
-check('الملكة Q: وجه مصور ♛', els(U.playCard({ rank: 'Q', suitSym: '♥', suitCls: 'sh' }), 'cFaceChar')[0].textContent === '♛');
-check('الفارس J: وجه مصور ♞', els(U.playCard({ rank: 'J', suitSym: '♣', suitCls: 'sc' }), 'cFaceChar')[0].textContent === '♞');
-check('الوجه فيه إطار مزخرف + رموز فوق وتحت', els(K, 'cFaceTop').length === 1 && els(K, 'cFaceBot').length === 1);
+check('الملك K: حرف K كبير مزخرف في الوجه', faceK.length === 1 && els(K, 'cFaceChar')[0].textContent === 'K');
+check('الملكة Q: حرف Q كبير مزخرف في الوجه', els(U.playCard({ rank: 'Q', suitSym: '♥', suitCls: 'sh' }), 'cFaceChar')[0].textContent === 'Q');
+check('الفارس J: حرف J كبير مزخرف في الوجه', els(U.playCard({ rank: 'J', suitSym: '♣', suitCls: 'sc' }), 'cFaceChar')[0].textContent === 'J');
+check('الوجه فيه إطار مزخرف + الرموز فوق وتحت + زخرفة', els(K, 'cFaceSuitTop').length === 1 && els(K, 'cFaceSuitBot').length === 1 && els(K, 'cFaceFlourish').length === 2);
 
 // ===== ظهر الورقة مزخرف =====
 const back = U.playCard({ back: true });
@@ -86,7 +86,7 @@ check('ظهر الورقة: مزخرف بإطار و نقشة', els(back, 'cBack
 
 // ===== الجوكر =====
 const jok = U.playCard({ joker: true });
-check('الجوكر: تصميم احترافي (نجمة + JOKER)', els(jok, 'cJokerStar').length === 1 && els(jok, 'cJokerTxt')[0].textContent === 'JOKER');
+check('الجوكر: مكتوب JOKER مرتين (مدور) + زخرفة', els(jok, 'cJokerTxt').length >= 2 && els(jok, 'cJokerTxt')[0].textContent === 'JOKER' && els(jok, 'cJokerFlourish').length === 1);
 
 // ===== المختارة والباهتة =====
 const sel = U.playCard({ rank: '7', suitSym: '♠', suitCls: 'ss', cls: 'sel' });

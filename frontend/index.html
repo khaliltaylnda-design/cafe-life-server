@@ -8,7 +8,7 @@
 <!-- Google Identity Services (الدخول بـ Google) — المكتبة الرسمية الوحيدة الخارجية -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <!-- Three.js محلي (vendor) — 3D بدون CDN -->
-<script src="vendor/three.min.js?v20270102123324"></script>
+<script src="vendor/three.min.js?v20270102151548"></script>
 <style>
 :root{
   --bg:#1b1412; --panel:#241b15; --panel2:#2c2019; --line:#46362b;
@@ -191,31 +191,45 @@ input,select,textarea{font:inherit}
 .cardsArea{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:92px;padding:12px 8px;background:#0b0806c9;border-radius:12px;z-index:1}
 .cardsRow{display:flex;gap:7px;overflow-x:auto;padding:14px 4px 8px 4px;min-height:96px;align-items:center;scrollbar-width:thin}
 .cardsRowWrap{background:#0b0806c9;border-radius:12px;margin-top:8px}
+/* ✅ يد الرامي: صفين — 15 ورقة كلهم يبانوا بلا قص */
+.rumHandWrap{overflow:visible}
+.rumHandArea{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:5px;overflow:visible;padding:8px 2px}
+.rumHandArea .card{width:40px;height:58px}
+.rumHandArea .cRank{font-size:14px}
+.rumHandArea .cSm{font-size:10px}
+.rumHandArea .cPip{font-size:12px}
+.rumHandArea .cFace{inset:20px 7px 20px 7px}
+.rumHandArea .cFaceChar{font-size:19px}
+.rumHandArea .cPip.big{font-size:24px}
+.rumHandArea .cCorner{width:15px}
+.rumHandArea .card.sel{transform:translateY(-7px)}
 .card{
   width:54px;height:78px;background:linear-gradient(180deg,#fffefb 0%,#f6f1e6 100%);color:#1a1a1a;border-radius:9px;
   position:relative;flex:0 0 auto;border:none;box-shadow:0 2px 5px #0006, inset 0 0 0 1px #d8d2c2;
   user-select:none;cursor:pointer;transition:transform .12s ease, box-shadow .12s ease, opacity .12s;
 }
-/* زوايا: الرقم فوق والرمز تحته */
-.cCorner{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:1;font-weight:800;width:16px}
-.cCorner.tl{top:5px;left:5px}
-.cCorner.br{bottom:5px;right:5px;transform:rotate(180deg)}
-.cRank{font-size:14px;letter-spacing:-.5px}
-.cSm{font-size:10.5px;margin-top:1px}
+/* ✅ زوايا كبيرة واضحة — الرقم يقرا دايماً */
+.cCorner{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:1;font-weight:900;width:20px;z-index:3;text-shadow:0 0 2px #fff9}
+.cCorner.tl{top:3px;left:3px}
+.cCorner .rankASize{font-size:19px}
+.cCorner.br{bottom:3px;right:3px;transform:rotate(180deg)}
+.cRank{font-size:19px;letter-spacing:-1px}
+.cSm{font-size:13px;margin-top:2px}
 /* pips في القلب — كيما الورقة الحقيقية */
-.cPip{position:absolute;font-size:13px;line-height:1;transform:translate(-50%,-50%)}
+.cPip{position:absolute;font-size:14px;line-height:1;transform:translate(-50%,-50%);z-index:1}
 .cPip.flip{transform:translate(-50%,-50%) rotate(180deg)}
-.cPip.big{font-size:32px;left:50%;top:50%}
+.cPip.big{font-size:34px;left:50%;top:50%}
 /* أوراق مصورة (فارس/ملكة/ملك) */
-.cFace{position:absolute;inset:18px 8px 18px 8px;border:1.5px solid currentColor;border-radius:6px;background:repeating-linear-gradient(45deg,#ffffff10 0 4px,#00000008 4px 8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
-.cFaceChar{font-size:30px;line-height:1.05}
-.cFaceTop,.cFaceBot{font-size:10px;line-height:1}
-.cFaceTop{margin-bottom:2px}.cFaceBot{margin-top:2px;transform:rotate(180deg)}
+.cFace{position:absolute;inset:24px 9px 24px 9px;border:1.5px solid currentColor;border-radius:7px;box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 4px currentColor;background:repeating-linear-gradient(45deg,#ffffff14 0 4px,#00000007 4px 8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;z-index:2}
+.cFaceChar{font-size:27px;line-height:1;font-weight:900;font-family:Georgia,'Times New Roman',serif}
+.cFaceSuitTop,.cFaceSuitBot{font-size:11px;line-height:1}
+.cFaceSuitBot{transform:rotate(180deg)}
+.cFaceFlourish{font-size:9px;line-height:1;color:#b8860b}
 /* الجوكر */
 .card.cjoker{background:linear-gradient(180deg,#2b2117 0%,#191007 100%);color:#ffca58}
-.cJoker{position:absolute;inset:16px 8px 16px 8px;border:1.5px solid #ffca5888;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.cJokerStar{font-size:26px;color:#ffca58}
-.cJokerTxt{font-size:9px;letter-spacing:2px;font-weight:800;color:#f3e6c8;margin-top:3px}
+.cJoker{position:absolute;inset:24px 8px 24px 8px;border:1.5px solid #ffca5888;border-radius:7px;background:repeating-linear-gradient(45deg,#ffca5814 0 4px,#00000022 4px 8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cJokerTxt{font-size:11px;letter-spacing:2.5px;font-weight:900;color:#ffe9c8}
+.cJokerFlourish{font-size:9px;color:#ffca58;line-height:1}
 .card.cjoker .cCorner{color:#ffca58}
 /* ظهر الورقة مزخرف كيما الحقيقي */
 .cBack{position:absolute;inset:5px;border-radius:5px;border:2px solid #fff;
@@ -446,7 +460,7 @@ input,select,textarea{font:inherit}
       <div class="meldsArea" id="rumMeldsArea"></div>
       <div id="rumGroupsArea"></div>
       <div id="rumActions"></div>
-      <div class="cardsRowWrap"><div class="cardsRow" id="rumHandArea"></div></div>
+      <div class="cardsRowWrap"><div class="cardsRow rumHandWrap"><div class="rumHandArea" id="rumHandArea"></div></div></div>
     </div>
   </section>
 </div>
@@ -548,15 +562,15 @@ input,select,textarea{font:inherit}
 
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#1b1412;color:#f3efe9;z-index:999">لعبة Cafe Life تحتاج جافاسكريبت</div></noscript>
 
-<script src="util.js?v20270102123324"></script>
-<script src="auth-client.js?v20270102123324"></script>
-<script src="net-client.js?v20270102123324"></script>
-<script src="cafe-scene.js?v20270102123324"></script>
-<script src="voice-client.js?v20270102123324"></script>
-<script src="game-chess.js?v20270102123324"></script>
-<script src="game-shkobba.js?v20270102123324"></script>
-<script src="game-rummy.js?v20270102123324"></script>
-<script src="shop.js?v20270102123324"></script>
-<script src="app.js?v20270102123324"></script>
+<script src="util.js?v20270102151548"></script>
+<script src="auth-client.js?v20270102151548"></script>
+<script src="net-client.js?v20270102151548"></script>
+<script src="cafe-scene.js?v20270102151548"></script>
+<script src="voice-client.js?v20270102151548"></script>
+<script src="game-chess.js?v20270102151548"></script>
+<script src="game-shkobba.js?v20270102151548"></script>
+<script src="game-rummy.js?v20270102151548"></script>
+<script src="shop.js?v20270102151548"></script>
+<script src="app.js?v20270102151548"></script>
 </body>
 </html>

@@ -130,19 +130,22 @@ var U = (function () {
 
   // ============ ✅ PLAY-CARD — أوراق لعب احترافية حقيقية ============
   // مواضع الـ pips في قلب الورقة (٪) — [x, y] — كيما الورقة الحقيقية
+  // ✅ مواضع الـ pips في المنطقة الوسطية برك (y بين 22% و 78%):
+  // الزوايا الفوقانية والتحتانية تبقا خالية للرقم والرمز — كيما الورقة الحقيقية بالضبط
   var PIPS = {
-    2:  [[50, 16], [50, 84]],
-    3:  [[50, 16], [50, 50], [50, 84]],
-    4:  [[26, 16], [74, 16], [26, 84], [74, 84]],
-    5:  [[26, 16], [74, 16], [50, 50], [26, 84], [74, 84]],
-    6:  [[26, 16], [74, 16], [26, 50], [74, 50], [26, 84], [74, 84]],
-    7:  [[26, 16], [74, 16], [50, 33], [26, 50], [74, 50], [26, 84], [74, 84]],
-    8:  [[26, 16], [74, 16], [50, 33], [26, 50], [74, 50], [50, 67], [26, 84], [74, 84]],
-    9:  [[26, 14], [74, 14], [26, 37], [74, 37], [50, 50], [26, 63], [74, 63], [26, 86], [74, 86]],
-    10: [[26, 14], [74, 14], [50, 27], [26, 37], [74, 37], [26, 63], [74, 63], [50, 73], [26, 86], [74, 86]]
+    2:  [[50, 30], [50, 70]],
+    3:  [[50, 26], [50, 50], [50, 74]],
+    4:  [[36, 30], [64, 30], [36, 70], [64, 70]],
+    5:  [[36, 30], [64, 30], [50, 50], [36, 70], [64, 70]],
+    6:  [[36, 28], [64, 28], [36, 50], [64, 50], [36, 72], [64, 72]],
+    7:  [[36, 28], [64, 28], [50, 39], [36, 50], [64, 50], [36, 72], [64, 72]],
+    8:  [[36, 28], [64, 28], [50, 39], [36, 50], [64, 50], [50, 61], [36, 72], [64, 72]],
+    9:  [[36, 26], [64, 26], [36, 41], [64, 41], [50, 50], [36, 59], [64, 59], [36, 74], [64, 74]],
+    10: [[36, 26], [64, 26], [50, 34], [36, 41], [64, 41], [36, 59], [64, 59], [50, 66], [36, 74], [64, 74]]
   };
   // وجوه الأوراق المصورة — فارس ♞ / ملكة ♛ / ملك ♚
-  var FACES = { J: '♞', Q: '♛', K: '♚' };
+  // ✅ وجوه مزخرفة بحروف واضحة (J/Q/K) — بلا رموز حيوانات
+  var FACES = { J: 'J', Q: 'Q', K: 'K' };
 
   function mkPip(sym, x, y, flip) {
     var p = el('div', 'cPip' + (flip ? ' flip' : ''));
@@ -173,12 +176,14 @@ var U = (function () {
     if (cfg.joker) {
       var j = el('div', 'card cjoker' + cls);
       var jn = el('div', 'cJoker');
-      jn.appendChild(el('div', 'cJokerStar', '★'));
       jn.appendChild(el('div', 'cJokerTxt', 'JOKER'));
+      jn.appendChild(el('div', 'cJokerFlourish', '❦'));
+      var jn2 = el('div', 'cJokerTxt', 'JOKER');
+      jn2.style.transform = 'rotate(180deg)';
+      jn.appendChild(jn2);
       j.appendChild(jn);
-      j.appendChild(el('div', 'cCorner tl', '★'));
-      var cornerBRj = el('div', 'cCorner br', '★');
-      j.appendChild(cornerBRj);
+      j.appendChild(el('div', 'cCorner tl', 'J'));
+      j.appendChild(el('div', 'cCorner br', 'J'));
       if (cfg.label) j.appendChild(el('div', 'cardTag', cfg.label));
       return j;
     }
@@ -207,9 +212,11 @@ var U = (function () {
     } else if (FACES[rank]) {
       // أوراق مصورة: فارس/ملكة/ملك — مرسومين بوضوح
       var face = el('div', 'cFace');
-      face.appendChild(el('div', 'cFaceTop', sym));
+      face.appendChild(el('div', 'cFaceFlourish', '❦'));
       face.appendChild(el('div', 'cFaceChar', FACES[rank]));
-      face.appendChild(el('div', 'cFaceBot', sym));
+      face.appendChild(el('div', 'cFaceSuitTop', sym));
+      face.appendChild(el('div', 'cFaceSuitBot', sym));
+      face.appendChild(el('div', 'cFaceFlourish', '❦'));
       card.appendChild(face);
     } else if (n >= 2 && n <= 10 && PIPS[n]) {
       // أرقام: نفس مواضع الورقة الحقيقية

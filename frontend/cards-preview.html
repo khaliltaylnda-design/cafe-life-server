@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>معاينة الأوراق — 360px</title>
+<script src="util.js?v20270102151548"></script>
+<style>
+body{margin:0;background:#1b1412;color:#f3efe9;font-family:system-ui,Arial;padding:10px}
+h3{color:#ffca58;margin:14px 2px 6px 2px;font-size:15px}
+.roww{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#0b0806c9;border-radius:12px}
+.card{width:54px;height:78px;background:linear-gradient(180deg,#fffefb 0%,#f6f1e6 100%);color:#1a1a1a;border-radius:9px;position:relative;flex:0 0 auto;border:none;box-shadow:0 2px 5px #0006, inset 0 0 0 1px #d8d2c2;cursor:pointer}
+.cCorner{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:1;font-weight:900;width:20px;z-index:3}
+.cCorner.tl{top:3px;left:3px}
+.cCorner.br{bottom:3px;right:3px;transform:rotate(180deg)}
+.cRank{font-size:19px;letter-spacing:-1px}
+.cSm{font-size:13px;margin-top:2px}
+.cPip{position:absolute;font-size:14px;line-height:1;transform:translate(-50%,-50%);z-index:1}
+.cPip.flip{transform:translate(-50%,-50%) rotate(180deg)}
+.cPip.big{font-size:34px;left:50%;top:50%}
+.cFace{position:absolute;inset:24px 9px 24px 9px;border:1.5px solid currentColor;border-radius:7px;box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 4px currentColor;background:repeating-linear-gradient(45deg,#ffffff14 0 4px,#00000007 4px 8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;z-index:2}
+.cFaceChar{font-size:27px;line-height:1;font-weight:900;font-family:Georgia,serif}
+.cFaceSuitTop,.cFaceSuitBot{font-size:11px;line-height:1}
+.cFaceSuitBot{transform:rotate(180deg)}
+.cFaceFlourish{font-size:9px;line-height:1;color:#b8860b}
+.card.cjoker{background:linear-gradient(180deg,#2b2117 0%,#191007 100%);color:#ffca58}
+.cJoker{position:absolute;inset:24px 8px 24px 8px;border:1.5px solid #ffca5888;border-radius:7px;background:repeating-linear-gradient(45deg,#ffca5814 0 4px,#00000022 4px 8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cJokerTxt{font-size:11px;letter-spacing:2.5px;font-weight:900;color:#ffe9c8}
+.cJokerFlourish{font-size:9px;color:#ffca58;line-height:1}
+.card.back{background:#550a15}
+.card.back .cBack{position:absolute;inset:5px;border-radius:5px;border:2px solid #fff;background:radial-gradient(circle at 50% 50%, #b3182a 0%, #7d0f1d 55%, #550a15 100%);display:flex;align-items:center;justify-content:center}
+.cBackOrn{color:#ffe9c8;font-size:18px;text-shadow:0 0 6px #b3182a}
+.card.sd{color:#b8860b}.card.sh{color:#c0392b}.card.sc{color:#222}.card.ss{color:#222}
+.card.sel{transform:translateY(-8px);box-shadow:0 10px 16px #000b, inset 0 0 0 2.5px #ffca58, 0 0 12px #ffca5877;z-index:5}
+.rumHandArea{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:8px 2px;background:#0b0806c9;border-radius:12px}
+.rumHandArea .card{width:40px;height:58px}
+.rumHandArea .cRank{font-size:14px}
+.rumHandArea .cSm{font-size:10px}
+.rumHandArea .cPip{font-size:12px}
+.rumHandArea .cPip.big{font-size:24px}
+.rumHandArea .cFace{inset:20px 7px 20px 7px}
+.rumHandArea .cFaceChar{font-size:19px}
+.rumHandArea .cCorner{width:15px}
+.rumHandArea .card.sel{transform:translateY(-7px)}
+</style>
+</head>
+<body>
+<h3>كل الأوراق A حتى K (زوايا كبيرة واضحة)</h3>
+<div class="roww" id="row1"></div>
+<h3>يد رامي 15 ورقة — صفين، حتى ورقة مقصوصة، المختارة مطلوعة</h3>
+<div class="rumHandArea" id="handArea"></div>
+<h3>الجوكر (JOKER مكتوب واضح) + الظهر المزخرف</h3>
+<div class="roww" id="rowBack"></div>
+<script>
+var SUITS = [{ sym: '♠', cls: 'ss' }, { sym: '♥', cls: 'sh' }, { sym: '♦', cls: 'sd' }, { sym: '♣', cls: 'sc' }];
+var RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+var r1 = document.getElementById('row1');
+var si = 0;
+RANKS.forEach(function(rk) {
+  var s = SUITS[si++ %% 4];
+  r1.appendChild(U.playCard({ rank: rk, suitSym: s.sym, suitCls: s.cls }));
+});
+var rb = document.getElementById('rowBack');
+rb.appendChild(U.playCard({ joker: true }));
+rb.appendChild(U.playCard({ back: true }));
+rb.appendChild(U.playCard({ back: true }));
+rb.appendChild(U.playCard({ back: true }));
+var pool = [];
+RANKS.forEach(function(rk) { SUITS.forEach(function(s) { pool.push({ rank: rk, suitSym: s.sym, suitCls: s.cls }); }); });
+var hand = document.getElementById('handArea');
+for (var i = 0; i < 15; i++) {
+  var c = pool[(i * 7) %% pool.length];
+  hand.appendChild(U.playCard({ rank: c.rank, suitSym: c.suitSym, suitCls: c.suitCls, cls: i === 5 ? 'sel' : '' }));
+}
+</script>
+</body>
+</html>
